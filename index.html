@@ -333,6 +333,37 @@ body { font-family: 'Microsoft JhengHei', sans-serif; background: #f0f2f5; color
 .update-toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: #2c3e50; color: white; padding: 10px 16px; border-radius: 24px; font-size: 0.85em; z-index: 4000; box-shadow: 0 3px 14px rgba(0,0,0,0.3); cursor: pointer; display: none; }
 .update-toast.show { display: block; }
 
+/* === 12/03 排版優化：手機好按、名冊對齊、輸入框自動長高 === */
+.header { position: sticky; top: 0; z-index: 50; padding-top: calc(12px + env(safe-area-inset-top)); }
+.slot-tabs { position: sticky; top: var(--hdr-h, 52px); z-index: 49; }
+.slot-tab { padding: 11px 16px; }
+.mode-tab { padding: 11px 8px; font-size: 0.92em; }
+.view-tabs { margin: 10px 12px 2px; }
+.view-tab { padding: 9px 6px; font-size: 0.88em; }
+.controls input, .search-bar input, .duty-search, .text-section textarea { font-size: 16px; } /* iOS 不會自動放大 */
+.hdr-btn { padding: 6px 12px; font-size: 0.85em; }
+.squads { padding: 10px 10px 4px; }
+.squad-header { padding: 10px 14px; font-size: 0.95em; display: flex; justify-content: space-between; align-items: center; }
+.squad-header .sq-count { font-size: 0.82em; font-weight: normal; opacity: 0.8; }
+.class-header { padding: 9px 14px; font-size: 0.86em; }
+.class-header .cls-count { margin-left: 6px; font-weight: normal; color: #888; font-size: 0.92em; }
+.class-header::after { content: '全班 ▾'; font-size: 0.8em; color: #888; border: 1px solid #ccd; border-radius: 10px; padding: 1px 8px; background: white; }
+.members { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 7px; padding: 10px 12px; }
+.member-btn { min-height: 38px; padding: 6px 4px; font-size: 0.92em; text-align: center; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #333; }
+.member-btn:active { transform: scale(0.96); }
+.text-section textarea { min-height: 220px; max-height: 65vh; height: auto; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; resize: none; }
+.text-hint { font-size: 0.78em; color: #999; margin-top: 4px; display: flex; justify-content: space-between; gap: 8px; }
+.text-hint button { background: none; border: 1px solid #ccc; border-radius: 6px; color: #555; font-family: inherit; font-size: 1em; padding: 3px 10px; cursor: pointer; }
+.parse-btn { padding: 12px; font-size: 0.95em; }
+.reset-btn, .generate-btn, .undo-btn { padding: 12px 8px; }
+.copy-btn { padding: 12px; }
+@media (min-width: 760px) {
+  body { max-width: 1100px; margin: 0 auto; }
+  #squadsContainer, #vacationContainer { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+}
+body.dark .class-header::after { background: #2a2f37; border-color: #444; color: #aaa; }
+body.dark .text-hint button { border-color: #444; color: #bbb; }
+
 /* === 深色模式 === */
 body.dark { background: #16191d; color: #d4d7dc; }
 body.dark .controls, body.dark .search-bar, body.dark .legend, body.dark .legend-toggle,
@@ -467,7 +498,8 @@ body.dark .output-box { border-color: #444; }
     <textarea id="textInput" placeholder="例如：
 公假：謝文杰、江驊庭
 1員班消（許惠琳）
-3員BMI 溫梧淮 徐敏宗 花洺葟"></textarea>
+3員BMI 溫梧淮 徐敏宗 花洺葟" oninput="autoGrowInput()" onpaste="setTimeout(() => tidyInputLines(), 0)"></textarea>
+    <div class="text-hint"><span id="textLineInfo">貼上後會自動在「N員」前分行</span><button type="button" onclick="tidyInputLines(true)">整理換行</button></div>
     <button class="parse-btn" onclick="parseText()">解析並套用到名冊</button>
     <div class="parse-result" id="parseResult"></div>
   </div>
@@ -483,7 +515,7 @@ body.dark .output-box { border-color: #444; }
 
 <!-- 底部 -->
 <div class="bottom-bar">
-  <div class="summary-bar" id="summaryBar">差事：0 員 ／ 實到：160 員</div>
+  <div class="summary-bar" id="summaryBar">差事：0 員 ／ 實到：159 員</div>
   <div class="action-row">
     <button class="undo-btn" id="undoBtn" onclick="undo()" disabled>↩ 復原</button>
     <button class="reset-btn" onclick="askReset()">清除</button>
@@ -636,7 +668,7 @@ const ROSTER = [
     { name: '建制11班（李沛萱）', members: ['李沛萱','黃逸軒','陳昀澤','杜權恩','楊翔竣','汪柏先','崔詠豪','黃馨'] },
     { name: '建制12班（韋秉言）', members: ['韋秉言','陳勝利','黎力嘉','高亮宇','高海竣','王昱翔','蔣榮蒼','陳芯媛','張馨予','陳奕嫻'] },
     { name: '建制13班（徐敏宗）', members: ['徐敏宗','賴昱嘉','杜志鑫','鄭而凱','林宏昇','楊于霆','林祥宜','胡嘉芸','梁品渝'] },
-    { name: '建制14班（楊人龍）', members: ['楊人龍','蘇沛蓁','李璇','鄭宇任','陳冠彰','古曼琳','林柔君','黃詩芸','楊竣淞','賴智巧','孟繁宇','温珮汝','黃語嫣','朱靜茹','施嘉峻','邱鈺茹'] },
+    { name: '建制14班（楊人龍）', members: ['楊人龍','蘇沛蓁','李璇','鄭宇任','陳冠彰','古曼琳','林柔君','黃詩芸','楊竣淞','賴智巧','孟繁宇','温珮汝','黃語嫣','施嘉峻','邱鈺茹'] },
     { name: '建制15班（林慧貞）', members: ['林慧貞','張博鈞','許雅鈴','黃佳勻','郭峻廷','黃旆華','劉佳瑩','許瑜珊','潘姿怡','曾紫楹','簡雅偵','楊羚莉','賴建宏','張哲誌','謝承恩','張紹芃'] },
   ]},
 ];
@@ -667,7 +699,7 @@ const GROUPS = {
   '117年班後管組':       ['朱國源','李誠瑋','許禮鈞','廖一錡','蔣榮蒼','劉芳妤','王昱翔'],
   // 專軍115-1
   '專軍115-1海軍測量組': ['蘇沛蓁','李璇','鄭宇任','陳冠彰','古曼琳','林柔君','黃詩芸'],
-  '專軍115-1攔管組':     ['楊竣淞','賴智巧','孟繁宇','温珮汝','黃語嫣','朱靜茹','施嘉峻','邱鈺茹','張哲誌','謝承恩','張紹芃'],
+  '專軍115-1攔管組':     ['楊竣淞','賴智巧','孟繁宇','温珮汝','黃語嫣','施嘉峻','邱鈺茹','張哲誌','謝承恩','張紹芃'],
   '專軍115-1通資電組':   ['張博鈞','許雅鈴','黃佳勻','郭峻廷','黃旆華','劉佳瑩','許瑜珊','潘姿怡','曾紫楹','簡雅偵','楊羚莉','賴建宏'],
 };
 
@@ -734,10 +766,10 @@ const SLOTS = ['早點名','早餐','0740','1200','1330','1640','1700','1850','�
 
 const SLOT_LABELS = { '早餐':'早餐點名','0740':'0740 點名','1200':'1200 點名','1330':'1330 點名','1640':'1640 點名','1700':'1700 點名','1850':'1850 點名','休假':'正常假放假','研習假':'研習假點名','研習1700':'研習假 1700 集合','研習1800':'研習假 1800 集合' };
 const VACATION_SLOTS = new Set(['研習假','研習1700','研習1800']);
-// 休假點名：專屬回報格式（正常假名單＋差事），外派不需要到，應到即隊上 160 人
+// 休假點名：專屬回報格式（正常假名單＋差事），外派不需要到，應到即隊上 159 人
 const LEAVE_SLOT = '休假';
 function isLeaveSlot(slot) { return (slot || currentSlot) === LEAVE_SLOT; }
-// 非研習假、但外派＋大隊部要一起回來點名的時段（應到 188）
+// 非研習假、但外派＋大隊部要一起回來點名的時段（應到 187）
 const FULL_ROSTER_SLOTS = new Set(['1700']);
 
 // 放假點名額外人員（大隊部＋外派）
@@ -749,12 +781,12 @@ const VACATION_EXTRAS = [
     { name: '外派', members: ['邱硯杰','曹瑞瑜','謝文杰','陳玉萍','陳裕祥','陳明秀','潘謙平','彭毓婷','洪昱榮','蔡雨容','施宇倫','陳昀暄','孫奕翔','李臆立','郭韋志','陳采瑜','黃士朋','嚴天鴻','蔡琇淳'] }
   ]}
 ];
-const FULL_TOTAL = 188;      // 160 + 大隊部 9 + 外派 19
-const NORMAL_TOTAL = 160;    // 中隊部 9 + 一區隊 45 + 二區隊 46 + 三區隊 60（含專軍115-1 30 員；11/4 起傅真妮、李品妗、張詠晴退學）
+const FULL_TOTAL = 187;      // 159 + 大隊部 9 + 外派 19
+const NORMAL_TOTAL = 159;    // 中隊部 9 + 一區隊 45 + 二區隊 46 + 三區隊 59（含專軍115-1 29 員；11/4 起傅真妮、李品妗、張詠晴退學；12/3 朱靜茹退學）
 
 function isVacationSlot(slot) { return VACATION_SLOTS.has(slot || currentSlot); }
 
-// 全員時段：外派與大隊部都要回來點名，應到 188。
+// 全員時段：外派與大隊部都要回來點名，應到 187。
 // 研習假時段本來就含這些人，所以一併算進來；差勤邏輯仍走各自分支。
 function isFullRoster(slot) {
   const s = slot || currentSlot;
@@ -866,7 +898,7 @@ function switchSlot(slot) {
 }
 
 function loadSlotIntoDutyMap() {
-  document.getElementById('vacationContainer').style.display = isFullRoster(currentSlot) ? 'block' : 'none';
+  document.getElementById('vacationContainer').style.display = isFullRoster(currentSlot) ? '' : 'none';
 
   // 重置所有人
   Object.keys(dutyMap).forEach(n => dutyMap[n] = '在勤');
@@ -922,7 +954,14 @@ function buildSquadCards(roster, container) {
       group.className = 'class-group';
       const hdr = document.createElement('div');
       hdr.className = 'class-header';
-      hdr.textContent = cls.name;
+      hdr.innerHTML = '<span></span>';
+      hdr.firstChild.textContent = cls.name;
+      if (!/（\d+人）/.test(cls.name)) {
+        const c = document.createElement('span');
+        c.className = 'cls-count';
+        c.textContent = cls.members.length + ' 員';
+        hdr.firstChild.appendChild(c);
+      }
       hdr.onclick = e => openClassMenu(e, cls.members, cls.name);
       group.appendChild(hdr);
       const membersDiv = document.createElement('div');
@@ -1120,7 +1159,7 @@ function doReset() {
   document.getElementById('outputBox').style.display = 'none';
   document.getElementById('copyBtn').style.display = 'none';
   document.getElementById('parseResult').innerHTML = '';
-  document.getElementById('textInput').value = '';
+  document.getElementById('textInput').value = ''; autoGrowInput();
   updateSummary();
   updateSlotDots();
   updateStats();
@@ -1199,7 +1238,54 @@ function greedyExtractNames(str) {
   return results;
 }
 
+/* ===== 打錯字容錯：3 字姓名有 2 字（同位置）對上 ===== */
+// 回傳 { name } 唯一候選；{ candidates } 多個候選（不猜）；null 沒有像的
+function fuzzyMatchName(seg) {
+  if (seg.length !== 3) return null;
+  const hits = [];
+  allNames.forEach(n => {
+    if (n.length !== 3) return;
+    let same = 0;
+    for (let k = 0; k < 3; k++) if (n[k] === seg[k]) same++;
+    if (same >= 2) hits.push(n);
+  });
+  if (hits.length === 1) return { name: hits[0] };
+  if (hits.length > 1) return { candidates: hits };
+  return null;
+}
+
 /* ===== 文字解析 ===== */
+// 多筆差勤擠在同一行時（整段沒換行／一行塞好幾筆），在「N員」前自動補斷行。
+// 「應到5員」「實到2員」這種統計數字前面有「到／共／計」，不切。
+// force=true（按「整理換行」）時不看行數，每個「N員」前都切。
+function autoBreakLines(text, force) {
+  const nonEmptyLines = text.split(/\n/).filter(s => s.trim()).length;
+  const dutyDecls = (text.match(/\d+\s*[員名]/g) || []).length;
+  if (!force && dutyDecls <= nonEmptyLines) return text;
+  return text.replace(/([到共計])?(\d+\s*[員名])/g, (m, pre, body, off) => {
+    if (pre) return m;
+    const prev = text.slice(0, off).replace(/[ \t]+$/, '');
+    return (prev === '' || prev.endsWith('\n')) ? body : '\n' + body;
+  }).replace(/[ \t]+\n/g, '\n');
+}
+
+// 輸入框跟著內容長高（上限 65vh，超過再捲動）
+function autoGrowInput() {
+  const ta = document.getElementById('textInput');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight + 2, window.innerHeight * 0.65) + 'px';
+  const n = ta.value.split(/\n/).filter(s => s.trim()).length;
+  document.getElementById('textLineInfo').textContent = n ? `共 ${n} 行` : '貼上後會自動在「N員」前分行';
+}
+
+// 貼上後自動分行，讓每筆差勤各佔一行好核對
+function tidyInputLines(force) {
+  const ta = document.getElementById('textInput');
+  const tidy = autoBreakLines(ta.value, force);
+  if (tidy !== ta.value) ta.value = tidy;
+  autoGrowInput();
+}
+
 function parseText() {
   const text = document.getElementById('textInput').value;
   if (!text.trim()) return;
@@ -1213,13 +1299,7 @@ function parseText() {
   let currentContext = null; // 當前組別上下文（跨行追蹤）
   let lastMatchedDuty = null; // 上一行的差勤，供續行使用
 
-  // 多筆差勤擠在同一行時（整段沒換行／一行塞好幾筆），在「N員」前自動補斷行。
-  // 「應到5員」「實到2員」這種統計數字前面有「到／共／計」，不切。
-  const nonEmptyLines = text.split(/\n/).filter(s => s.trim()).length;
-  const dutyDecls = (text.match(/\d+\s*[員名]/g) || []).length;
-  const normalized = dutyDecls > nonEmptyLines
-    ? text.replace(/([到共計])?(\d+\s*[員名])/g, (m, pre, body) => pre ? m : '\n' + body)
-    : text;
+  const normalized = autoBreakLines(text);
 
   normalized.split(/[\n；;]/).forEach(line => {
     line = line.trim();
@@ -1283,8 +1363,35 @@ function parseText() {
     let groupUsedName = null;
     // 行內有寫人名但名冊找不到（打錯字）→ 不能退回整組套用，否則一個人會變整組
     const NON_NAME_RE = /應到|實到|合計|差事|點名|建置|建制|中隊|區隊|大隊|人數|以上|報告|核示|謝謝|班長|[一二三四五六七八九十\d]+班|海軍測量|測量|攔管|通資電|雷達|通訊|航電|氣象|人事|資管|後管|全組|全班|人員/g;
-    const unnamedSegs = afterKw.replace(NON_NAME_RE, ' ').split(/[、，,\s\/(（)）：:＋+\d員名\-—]+/)
-      .filter(seg => seg.length >= 2 && /^[一-鿿]+$/.test(seg) && greedyExtractNames(seg).length === 0);
+    const nameSegs = afterKw.replace(NON_NAME_RE, ' ').split(/[、，,\s\/(（)）：:＋+\d員名\-—]+/)
+      .filter(seg => seg.length >= 2 && /^[一-鿿]+$/.test(seg));
+    let unnamedSegs = nameSegs.filter(seg => greedyExtractNames(seg).length === 0);
+    // 名字黏在一起（許傑成朱國源）：把認得的名字挖掉，剩下剛好 3 字的片段也拿去容錯比對
+    const leftovers = [];
+    nameSegs.forEach(seg => {
+      const found = greedyExtractNames(seg);
+      if (found.length === 0) return;
+      let rest = seg;
+      found.forEach(n => { rest = rest.replace(n, ' '); });
+      Object.entries(NAME_ALIASES).forEach(([a]) => { rest = rest.replace(a, ' '); });
+      rest.split(/\s+/).filter(p => p.length === 3).forEach(p => leftovers.push(p));
+    });
+    // 打錯一個字的姓名：唯一候選就自動更正，多個候選列出來不猜
+    const fuzzyFixed = [], fuzzyAmbig = [], fuzzyHandled = new Set();
+    [...unnamedSegs, ...leftovers].forEach(seg => {
+      const f = fuzzyMatchName(seg);
+      if (!f) return;
+      fuzzyHandled.add(seg);
+      if (f.name) {
+        if (!matched.includes(f.name)) matched.push(f.name);
+        fuzzyFixed.push(`${seg} → ${f.name}`);
+        logEvent('warn', `解析：「${seg}」自動更正為「${f.name}」（差勤：${matchedDuty}）`);
+      } else {
+        fuzzyAmbig.push(`${seg}（可能是 ${f.candidates.join('／')}）`);
+        logEvent('warn', `解析：「${seg}」有多個相似姓名 ${f.candidates.join('／')}，未套用`);
+      }
+    });
+    unnamedSegs = unnamedSegs.filter(seg => !fuzzyHandled.has(seg) || fuzzyAmbig.some(a => a.startsWith(seg + '（')));
     if (matched.length === 0 && unnamedSegs.length === 0) {
       groupUsedName = detected; // 沿用本行開頭偵測到的組別，避免誤套跨行組別
       if (groupUsedName && GROUPS[groupUsedName]) {
@@ -1321,6 +1428,7 @@ function parseText() {
     afterKw.replace(NON_NAME, ' ').split(/[、，,\s\/(（)）：:＋+\d員\-—]+/).map(s => s.trim())
       .filter(s => s.length >= 2 && /^[一-鿿]+$/.test(s))
       .forEach(seg => {
+        if ([...fuzzyHandled].some(h => seg.includes(h))) return;   // 已自動更正或已列為多候選
         if (greedyExtractNames(seg).length === 0) {
           unknown.push(seg);
           logEvent('warn', `解析：找不到「${seg}」（差勤：${matchedDuty}）`);
@@ -1330,6 +1438,18 @@ function parseText() {
       const item = document.createElement('div');
       item.className = 'parse-item unknown';
       item.innerHTML = `⚠ 找不到：${unknown.join('、')}`;
+      resultDiv.appendChild(item);
+    }
+    if (fuzzyFixed.length > 0) {
+      const item = document.createElement('div');
+      item.className = 'parse-item unknown';
+      item.textContent = `✎ 已自動更正（請確認）：${fuzzyFixed.join('、')}`;
+      resultDiv.appendChild(item);
+    }
+    if (fuzzyAmbig.length > 0) {
+      const item = document.createElement('div');
+      item.className = 'parse-item unknown';
+      item.textContent = `⚠ 名字不確定，未套用：${fuzzyAmbig.join('、')} → 請手動點選`;
       resultDiv.appendChild(item);
     }
   });
@@ -1378,7 +1498,7 @@ function generateLeaveReport() {
   if (isNaN(d)) d = new Date();
   const month = d.getMonth() + 1, day = d.getDate();
   const weekday = '日一二三四五六'[d.getDay()];
-  // 外派不需要到，一律只看隊上 160 人
+  // 外派不需要到，一律只看隊上 159 人
   const roster = ROSTER.flatMap(s => s.classes.flatMap(c => c.members));
   const total = roster.length;
   const onLeave = roster.filter(n => dutyMap[n] === '在勤');
@@ -1675,7 +1795,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.11.07';
+const APP_VERSION = '2026.12.03b';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
@@ -1702,6 +1822,11 @@ dateInput.addEventListener('change', saveState);
 
 initTheme();
 initLegend();
+function syncHeaderHeight() {
+  document.documentElement.style.setProperty('--hdr-h', document.querySelector('.header').offsetHeight + 'px');
+}
+window.addEventListener('resize', syncHeaderHeight);
+syncHeaderHeight();
 buildSlotTabs();
 buildRoster();
 loadState();
