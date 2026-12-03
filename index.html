@@ -3,7 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#2c3e50">
+<meta name="theme-color" content="#2F6B4F">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -133,6 +136,7 @@ body { font-family: 'Microsoft JhengHei', sans-serif; background: #f0f2f5; color
 .member-btn.duty-公差  { background: #039be5; color: white; border-color: #0277bd; }
 .member-btn.duty-燒委  { background: #d84315; color: white; border-color: #bf360c; }
 .member-btn.duty-花魚委 { background: #26c6da; color: white; border-color: #0097a7; }
+.member-btn.duty-招生  { background: #c2185b; color: white; border-color: #880e4f; }
 .member-btn.duty-伙委  { background: #827717; color: white; border-color: #33691e; }
 .member-btn.duty-響委  { background: #3f51b5; color: white; border-color: #303f9f; }
 .member-btn.duty-環委  { background: #7cb342; color: white; border-color: #558b2f; }
@@ -209,6 +213,7 @@ body { font-family: 'Microsoft JhengHei', sans-serif; background: #f0f2f5; color
 .duty-option.opt-公差  { background: #039be522; color: #0277bd; border-color: #039be566; font-weight: bold; }
 .duty-option.opt-燒委  { background: #d8431522; color: #bf360c; border-color: #d8431566; font-weight: bold; }
 .duty-option.opt-花魚委 { background: #26c6da22; color: #0097a7; border-color: #26c6da66; font-weight: bold; }
+.duty-option.opt-招生  { background: #c2185b22; color: #880e4f; border-color: #c2185b66; font-weight: bold; }
 .duty-option.opt-伙委  { background: #82771722; color: #827717; border-color: #82771766; font-weight: bold; }
 .duty-option.opt-響委  { background: #3f51b522; color: #303f9f; border-color: #3f51b566; font-weight: bold; }
 .duty-option.opt-環委  { background: #7cb34222; color: #558b2f; border-color: #7cb34266; font-weight: bold; }
@@ -364,6 +369,114 @@ body { font-family: 'Microsoft JhengHei', sans-serif; background: #f0f2f5; color
 body.dark .class-header::after { background: #2a2f37; border-color: #444; color: #aaa; }
 body.dark .text-hint button { border-color: #444; color: #bbb; }
 
+/* === 12/03 格物風格：淡綠底＋白色大圓角卡片＋墨綠字＋太陽黃主按鈕 === */
+:root {
+  --bg:#EEF4EF; --paper:#FFFFFF; --ink:#1E2B24; --muted:#4D5E55; --line:#D6E2D9;
+  --green:#2F6B4F; --green-d:#24543E; --green-soft:#E3EEE6; --sun:#FFD24A; --sun-d:#F2BE1F;
+  --r:24px; --r-sm:16px;
+}
+body { font-family: 'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif; background: var(--bg); color: var(--ink); }
+.num, .summary-bar, .stats-row span:not(:first-child) { font-variant-numeric: tabular-nums; }
+/* 頂部 */
+.header { background: var(--green); }
+.header h1 { font-weight: 900; letter-spacing: .02em; }
+.hdr-btn { border-radius: 999px; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.28); font-weight: 700; }
+.controls { background: var(--bg); border-bottom: none; padding: 12px 16px 4px; }
+.controls label { color: var(--muted); font-weight: 700; }
+.controls input { border: 1.5px solid var(--line); border-radius: 999px; padding: 8px 14px; background: var(--paper); color: var(--ink); font-family: inherit; }
+.today-btn { border-radius: 999px; border: 1.5px solid var(--line); background: var(--paper); color: var(--green-d); font-weight: 700; padding: 8px 16px; }
+/* 時段：膠囊籤 */
+.slot-tabs { background: var(--bg); border-bottom: none; gap: 6px; padding: 8px 12px; }
+.slot-tab { border: 1.5px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--muted); padding: 7px 14px; font-weight: 700; }
+.slot-tab.active { background: var(--green); border-color: var(--green); color: #fff; }
+.slot-tab .slot-dot { top: 2px; right: 4px; background: var(--sun-d); box-shadow: 0 0 0 2px var(--bg); }
+/* 模式／檢視：分段切換 */
+.mode-tabs { background: var(--green-soft); border: none; border-radius: 999px; margin: 6px 12px 8px; padding: 4px; }
+.mode-tab { border-radius: 999px; color: var(--muted); font-weight: 700; padding: 9px 8px; }
+.mode-tab.active { background: var(--paper); color: var(--ink); font-weight: 900; box-shadow: 0 2px 8px rgba(30,43,36,.10); }
+.view-tabs { background: var(--green-soft); border-radius: 999px; padding: 4px; gap: 4px; margin: 8px 12px 4px; }
+.view-tab { border: none; background: transparent; border-radius: 999px; color: var(--muted); font-weight: 700; }
+.view-tab.active { background: var(--ink); color: #fff; }
+/* 搜尋、顏色說明 */
+.search-bar { background: transparent; border-bottom: none; padding: 4px 12px 8px; }
+.search-bar input { border: 1.5px solid var(--line); background: var(--paper); padding: 10px 16px; }
+.search-bar input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(47,107,79,.15); }
+.search-clear { background: var(--green-soft); color: var(--green-d); width: 40px; height: 40px; }
+.legend-toggle { background: transparent; border-bottom: none; color: var(--muted); font-weight: 700; padding: 4px 16px 6px; }
+.legend { background: var(--paper); border: none; border-radius: var(--r-sm); margin: 0 12px 8px; }
+/* 名冊卡片 */
+.squad-card { border-radius: var(--r); box-shadow: none; background: var(--paper); }
+.squad-header { background: var(--paper); color: var(--ink); font-weight: 900; font-size: 1.02em; padding: 16px 18px 10px; border-bottom: 1px solid var(--line); }
+.squad-header::before { content: ''; width: 6px; height: 18px; border-radius: 3px; background: var(--green); margin-right: 10px; flex: none; }
+.squad-header { justify-content: flex-start; }
+.class-group { border-bottom: 1px solid var(--line); }
+.class-group:last-child { border-bottom: none; }
+.class-header { background: transparent; color: var(--green-d); font-weight: 900; padding: 12px 18px 2px; }
+.class-header:hover { background: var(--green-soft); }
+.class-header .cls-count { color: var(--muted); font-weight: 500; }
+.class-header::after { background: var(--green-soft); border: none; color: var(--green-d); font-weight: 700; }
+.members { padding: 8px 14px 14px; }
+.member-btn { border: 1.5px solid var(--line); background: #F6FAF7; color: var(--ink); border-radius: 14px; font-weight: 700; }
+.member-btn:hover { border-color: var(--green); }
+.member-btn.highlighted { box-shadow: 0 0 0 3px var(--sun); }
+/* 文字輸入 */
+.text-section h3 { color: var(--ink); font-weight: 900; font-size: 1em; }
+.text-section textarea { border: 1.5px solid var(--line); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); padding: 14px; }
+.text-section textarea:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px rgba(47,107,79,.15); }
+.text-hint button { border-radius: 999px; border-color: var(--line); color: var(--green-d); font-weight: 700; background: var(--paper); }
+.parse-btn { background: var(--green); border-radius: 999px; min-height: 52px; font-weight: 900; font-size: 1em; }
+.parse-btn:hover { background: var(--green-d); }
+.parse-result .parse-item { background: var(--paper); border-radius: 12px; border-left: 4px solid var(--green); }
+.parse-result .unknown { background: #FFF6D6; color: #6B5300; border-left-color: var(--sun-d); }
+/* 統計 */
+.stats-toggle { background: var(--paper); border: none; border-radius: var(--r-sm); padding: 14px 18px; font-weight: 700; color: var(--ink); }
+.stats-table { border: none; border-radius: var(--r-sm); }
+.stats-row { border-bottom-color: var(--line); }
+.stats-row.header { background: var(--green-soft); color: var(--green-d); }
+/* 底部按鈕 */
+.summary-bar { background: var(--paper); color: var(--ink); border-radius: var(--r-sm); padding: 14px 18px; font-weight: 700; }
+.action-row { gap: 10px; margin-bottom: 10px; }
+.reset-btn, .generate-btn, .undo-btn, .copy-btn { border-radius: 999px; min-height: 52px; font-weight: 900; font-size: 0.95em; }
+.generate-btn { background: var(--sun); color: var(--ink); }
+.generate-btn:hover { background: var(--sun-d); }
+.generate-btn.alt { background: var(--paper); color: var(--green-d); border: 1.5px solid var(--line); }
+.generate-btn.alt:hover { border-color: var(--green); background: var(--green-soft); }
+.reset-btn { background: var(--paper); color: #B3261E; border: 1.5px solid #F0C9C5; }
+.reset-btn:hover { background: #FCEDEB; }
+.undo-btn { background: var(--paper); color: var(--muted); border: 1.5px solid var(--line); }
+.undo-btn:hover { background: var(--green-soft); }
+.undo-btn:disabled { background: var(--paper); color: #B7C4BB; }
+.copy-btn { background: var(--green); }
+.copy-btn:hover { background: var(--green-d); }
+.output-box { border: none; border-radius: 20px; padding: 18px; color: var(--ink); }
+/* 差勤選單 */
+.duty-menu { border-radius: var(--r) var(--r) 0 0; }
+.duty-menu-header { border-bottom-color: var(--line); }
+.duty-menu-label { font-weight: 900; color: var(--ink); }
+.duty-option { border-radius: 14px; min-height: 46px; display: flex; align-items: center; justify-content: center; }
+.duty-search { border: 1.5px solid var(--line); }
+.confirm-box { border-radius: var(--r); }
+.confirm-ok, .confirm-cancel { border-radius: 999px; min-height: 48px; font-weight: 900; }
+.update-toast { background: var(--ink); font-weight: 700; }
+.app-footer { color: var(--muted); }
+/* 深色模式補充 */
+body.dark .header { background: #1d2a23; }
+body.dark .squad-header { background: #1f242b; color: #e3ece6; border-color: #2a2f37; }
+body.dark .class-header { background: transparent; color: #9fd0b5; }
+body.dark .mode-tabs, body.dark .view-tabs { background: #1e2126; }
+body.dark .mode-tab.active { background: #2a2f37; color: #eaecef; }
+body.dark .slot-tab { background: #1f242b; border-color: #333; color: #9aa0a8; }
+body.dark .slot-tab.active { background: #2F6B4F; border-color: #2F6B4F; color: #fff; }
+body.dark .controls, body.dark .slot-tabs { background: #16191d; }
+body.dark .search-bar, body.dark .legend-toggle { background: transparent; }
+body.dark .generate-btn.alt, body.dark .reset-btn, body.dark .undo-btn, body.dark .text-hint button, body.dark .today-btn { background: #1f242b; border-color: #3a3f47; }
+body.dark .parse-result .parse-item { background: #1f242b; }
+body.dark .parse-result .unknown { background: #3a3220; color: #f3d27a; }
+body.dark .text-section h3, body.dark .duty-menu-label, body.dark .confirm-box p { color: #e3ece6; }
+body.dark .controls input { background: #2a2f37; color: #eaecef; border-color: #444; }
+body.dark .duty-option:not(.opt-在勤) { filter: brightness(1.9) saturate(1.1); }
+body.dark .duty-option.opt-喪假 { color: #e0e0e0; border-color: #666; }
+
 /* === 深色模式 === */
 body.dark { background: #16191d; color: #d4d7dc; }
 body.dark .controls, body.dark .search-bar, body.dark .legend, body.dark .legend-toggle,
@@ -475,6 +588,7 @@ body.dark .output-box { border-color: #444; }
     <div class="legend-item"><div class="legend-dot" style="background:#7b1fa2"></div>大美</div>
     <div class="legend-item"><div class="legend-dot" style="background:#43a047"></div>導生活動</div>
     <div class="legend-item"><div class="legend-dot" style="background:#26c6da"></div>花魚委</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#c2185b"></div>招生</div>
     <div class="legend-item"><div class="legend-dot" style="background:#827717"></div>伙委</div>
     <div class="legend-item"><div class="legend-dot" style="background:#3f51b5"></div>響委</div>
     <div class="legend-item"><div class="legend-dot" style="background:#7cb342"></div>環委</div>
@@ -522,8 +636,8 @@ body.dark .output-box { border-color: #444; }
     <button class="generate-btn" onclick="generateReport()">標準回報</button>
   </div>
   <div class="action-row">
-    <button class="generate-btn" style="background:#1a5276" onclick="generateClassReport()">建置回報</button>
-    <button class="generate-btn" style="background:#6a1b9a" onclick="generateGroupReport()">組別回報</button>
+    <button class="generate-btn alt" onclick="generateClassReport()">建置回報</button>
+    <button class="generate-btn alt" onclick="generateGroupReport()">組別回報</button>
   </div>
   <div class="output-box" id="outputBox"></div>
   <button class="copy-btn" id="copyBtn" onclick="copyReport()">複製回報內容</button>
@@ -609,6 +723,7 @@ body.dark .output-box { border-color: #444; }
     <div class="duty-option opt-收委"   onclick="setDuty('收委')">收委</div>
     <div class="duty-option opt-燒委"   onclick="setDuty('燒委')">燒委</div>
     <div class="duty-option opt-花魚委" onclick="setDuty('花魚委')">花魚委</div>
+    <div class="duty-option opt-招生"   onclick="setDuty('招生')">招生</div>
     <div class="duty-option opt-伙委"   onclick="setDuty('伙委')">伙委</div>
     <div class="duty-option opt-響委"   onclick="setDuty('響委')">響委</div>
     <div class="duty-option opt-環委"   onclick="setDuty('環委')">環委</div>
@@ -708,7 +823,7 @@ const DUTY_TYPES = [
   // 假別
   '公假','事假','病假','喪假','補休','正常假',
   // 勤務
-  '站哨','下夜','餐勤','班消','外派','罰勤','值星','差勤','公差','燒委','巡水電','看護',
+  '站哨','下夜','餐勤','班消','外派','罰勤','值星','差勤','公差','燒委','巡水電','看護','招生',
   // 訓練課程
   '正課','龍隊','研習','專題','數學輔導(正課)','英文輔導(正課)',
   // 委員活動
@@ -752,6 +867,7 @@ const dutyKeywords = {
   '環保委員':'環委','環委':'環委',
   '花魚委員':'花魚委','花魚委':'花魚委','花魚':'花魚委',
   '巡水電':'巡水電',
+  '北區招募':'招生','招募':'招生','招生':'招生',
   '看護':'看護','陪病':'看護','照顧病患':'看護',
   '不符合資格':'無資格','不符合':'無資格','符合資格':'有意願','無資格':'無資格','有意願':'有意願','無意願':'無意願',
   '數學輔導課':'數學輔導(正課)','數學輔導':'數學輔導(正課)',
@@ -1258,7 +1374,25 @@ function fuzzyMatchName(seg) {
 // 多筆差勤擠在同一行時（整段沒換行／一行塞好幾筆），在「N員」前自動補斷行。
 // 「應到5員」「實到2員」這種統計數字前面有「到／共／計」，不切。
 // force=true（按「整理換行」）時不看行數，每個「N員」前都切。
+// 每組回報都以「實到N員」結尾 → 後面黏著的下一組（117後管組、1330、【日期】…）一律斷開並空一行。
+// 沒寫「員」時數字會跟年班黏在一起：「實到11117人事組」＝實到11＋117人事組、「實到6116航電」＝實到6＋116航電。
+// 另外「…（陳冠彰）117通訊組」這種組名黏在別行尾巴的，也在「年班＋組名」前斷開。
+// 只在右括號後面切：「1員公假 117通訊組」是同一行指定組別，不能切開
+const GROUP_HEAD_RE = /([）)】])[ \t]*((?:11[5-7](?:-1)?)[ \t]*(?:專軍|海軍測量|測量|攔管|通資電|雷達|通訊|航電|氣象|人事|資管|後管))/g;
+function breakAfterPresent(text) {
+  text = text.replace(GROUP_HEAD_RE, (m, prev, head) => prev + '\n\n' + head);
+  return text.replace(/(實到\s*[:：]?\s*)(\d+)(\s*(?:[員名]|人(?!事)))?/g, (m, pre, num, unit, off, str) => {
+    const after = str.slice(off + m.length);
+    if (!after.trim() || /^[ \t]*\n/.test(after)) return m;       // 本來就在行尾
+    if (unit) return m + '\n\n';
+    const y = num.match(/^(\d{1,2}?)(11[5-7])$/);                 // 尾巴是年班 115／116／117
+    if (y && y[1] && /^(-1|[ \t]*[一-鿿])/.test(after)) return pre + y[1] + '\n\n' + y[2];
+    return m + '\n\n';
+  });
+}
+
 function autoBreakLines(text, force) {
+  text = breakAfterPresent(text);
   const nonEmptyLines = text.split(/\n/).filter(s => s.trim()).length;
   const dutyDecls = (text.match(/\d+\s*[員名]/g) || []).length;
   if (!force && dutyDecls <= nonEmptyLines) return text;
@@ -1327,6 +1461,12 @@ function parseText() {
       // 「N員XX」是新的差勤宣告，即使認不出類別也不能沿用上一個差勤
       if (/\d+\s*[員名]/.test(line)) {
         const orphan = greedyExtractNames(line);
+        // 名字打錯一字的也要算進來，否則「1員招生（高海峻）」會整行默默消失
+        (line.match(/[一-鿿㐀-䶿]{3}/g) || []).forEach(seg => {
+          if (greedyExtractNames(seg).length) return;
+          const f = fuzzyMatchName(seg);
+          if (f && f.name && !orphan.includes(f.name)) orphan.push(`${seg}→${f.name}`);
+        });
         // 沒帶到名冊內姓名 → 多半是「應到5員」之類的統計行，靜默略過
         if (orphan.length === 0) { lastMatchedDuty = null; return; }
         const who = `（${orphan.join('、')}）`;
@@ -1362,7 +1502,7 @@ function parseText() {
     let groupApplied = false;
     let groupUsedName = null;
     // 行內有寫人名但名冊找不到（打錯字）→ 不能退回整組套用，否則一個人會變整組
-    const NON_NAME_RE = /應到|實到|合計|差事|點名|建置|建制|中隊|區隊|大隊|人數|以上|報告|核示|謝謝|班長|[一二三四五六七八九十\d]+班|海軍測量|測量|攔管|通資電|雷達|通訊|航電|氣象|人事|資管|後管|全組|全班|人員/g;
+    const NON_NAME_RE = /應到|實到|合計|差事|點名|建置|建制|中隊|區隊|大隊|人數|以上|報告|核示|謝謝|班長|[一二三四五六七八九十\d]+班|海軍測量|測量|攔管|通資電|雷達|通訊|航電|氣象|人事|資管|後管|全組|全班|人員|表演/g;
     const nameSegs = afterKw.replace(NON_NAME_RE, ' ').split(/[、，,\s\/(（)）：:＋+\d員名\-—]+/)
       .filter(seg => seg.length >= 2 && /^[一-鿿]+$/.test(seg));
     let unnamedSegs = nameSegs.filter(seg => greedyExtractNames(seg).length === 0);
@@ -1424,7 +1564,7 @@ function parseText() {
 
     // 找未知姓名：純中文片段但不在名冊內（先剝掉統計／標題用語，避免誤報）
     const unknown = [];
-    const NON_NAME = /應到|實到|合計|差事|點名|建置|建制|中隊|區隊|大隊|人數|以上|報告|核示|謝謝|班長|全組|全班|人員/g;
+    const NON_NAME = /應到|實到|合計|差事|點名|建置|建制|中隊|區隊|大隊|人數|以上|報告|核示|謝謝|班長|全組|全班|人員|表演|(?:海軍測量|測量|攔管|通資電|雷達|通訊|航電|氣象|人事|資管|後管)組?/g;
     afterKw.replace(NON_NAME, ' ').split(/[、，,\s\/(（)）：:＋+\d員\-—]+/).map(s => s.trim())
       .filter(s => s.length >= 2 && /^[一-鿿]+$/.test(s))
       .forEach(seg => {
@@ -1714,7 +1854,7 @@ function applyTheme(t) {
   const btn = document.getElementById('themeBtn');
   if (btn) btn.textContent = t === 'dark' ? '☀️' : '🌙';
   const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.setAttribute('content', t === 'dark' ? '#16191d' : '#2c3e50');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#16191d' : '#2F6B4F');
 }
 function initTheme() {
   let t = localStorage.getItem('rollcall_theme');
@@ -1795,7 +1935,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.03b';
+const APP_VERSION = '2026.12.03c';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
