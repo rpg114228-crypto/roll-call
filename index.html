@@ -884,10 +884,10 @@ const SLOT_LABELS = { '早餐':'早餐點名','0740':'0740 點名','1200':'1200 
 const VACATION_SLOTS = new Set(['研習假']);
 // 已刪除的時段（2026-12-10 起只留「研習假」）：舊手機 localStorage 若還存著它們，loadState() 會轉到研習假並清掉
 const REMOVED_SLOTS = ['研習1700','研習1800'];
-// 休假點名：專屬回報格式（正常假名單＋差事），外派不需要到，應到即隊上 159 人
+// 休假點名：專屬回報格式（正常假名單＋差事），外派不需要到，應到即隊上人數（ROSTER 長度）
 const LEAVE_SLOT = '休假';
 function isLeaveSlot(slot) { return (slot || currentSlot) === LEAVE_SLOT; }
-// 非研習假、但外派＋大隊部要一起回來點名的時段（應到 187）
+// 非研習假、但外派＋大隊部要一起回來點名的時段（應到為全員人數）
 const FULL_ROSTER_SLOTS = new Set(['1700']);
 
 // 放假點名額外人員（大隊部＋外派）
@@ -899,12 +899,17 @@ const VACATION_EXTRAS = [
     { name: '外派', members: ['邱硯杰','曹瑞瑜','謝文杰','陳玉萍','陳裕祥','陳明秀','潘謙平','彭毓婷','洪昱榮','蔡雨容','施宇倫','陳昀暄','孫奕翔','李臆立','郭韋志','陳采瑜','黃士朋','嚴天鴻','蔡琇淳'] }
   ]}
 ];
-const FULL_TOTAL = 187;      // 159 + 大隊部 9 + 外派 19
-const NORMAL_TOTAL = 159;    // 中隊部 9 + 一區隊 45 + 二區隊 46 + 三區隊 59（含專軍115-1 29 員；11/4 起傅真妮、李品妗、張詠晴退學；12/3 朱靜茹退學）
+// 應到總數改由名冊實際長度算出，不再寫死（M5）：名冊變動（退學／入隊）時，
+// 只改 ROSTER／VACATION_EXTRAS 即可，應到自動跟著變。寫死的舊值 159／187 已刪除，
+// 不留自檢常數——名冊本來就會變，拿舊數字比對只會在合法改名冊後誤報。
+// （中隊部 9 + 一區隊 45 + 二區隊 46 + 三區隊 59；11/4 起傅真妮、李品妗、張詠晴退學；12/3 朱靜茹退學）
+// 注意是每次呼叫時重算，不是載入時算一次寫死，名冊在執行期變動也跟著變。
+function rosterTotal() { return ROSTER.flatMap(s => s.classes.flatMap(c => c.members)).length; }
+function fullRosterTotal() { return rosterTotal() + VACATION_EXTRAS.flatMap(s => s.classes.flatMap(c => c.members)).length; }
 
 function isVacationSlot(slot) { return VACATION_SLOTS.has(slot || currentSlot); }
 
-// 全員時段：外派與大隊部都要回來點名，應到 187。
+// 全員時段：外派與大隊部都要回來點名，應到為全員人數。
 // 研習假時段本來就含這些人，所以一併算進來；差勤邏輯仍走各自分支。
 function isFullRoster(slot) {
   const s = slot || currentSlot;
@@ -924,7 +929,7 @@ function isMemberInSlot(name) {
 }
 
 function getTotal() {
-  if (!isVacationSlot()) return isFullRoster() ? FULL_TOTAL : NORMAL_TOTAL;
+  if (!isVacationSlot()) return isFullRoster() ? fullRosterTotal() : rosterTotal();
   // 研習假：有回報任何差勤的人才算有資格（應到），在勤（未回報）= 無資格，不算進應到
   const qualified = Object.values(dutyMap).filter(d => d !== '在勤' && d !== '無資格').length;
   return qualified;
@@ -1878,7 +1883,7 @@ function buildLeaveReportText() {
   if (isNaN(d)) d = new Date();
   const month = d.getMonth() + 1, day = d.getDate();
   const weekday = '日一二三四五六'[d.getDay()];
-  // 外派不需要到，一律只看隊上 159 人
+  // 外派不需要到，一律只看隊上人數（ROSTER 長度）
   const roster = ROSTER.flatMap(s => s.classes.flatMap(c => c.members));
   const total = roster.length;
   const onLeave = roster.filter(n => dutyMap[n] === '在勤');
@@ -2206,7 +2211,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10i';
+const APP_VERSION = '2026.12.10j';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
