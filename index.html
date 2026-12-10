@@ -974,6 +974,9 @@ window.addEventListener('unhandledrejection', e => logEvent('error', `Promise錯
 /* ===== 多時段狀態 ===== */
 let currentSlot = '早點名';
 let slotStates = {};
+// 目前顯示中的回報種類：'standard' | 'leave' | 'class' | 'group'，null 表示沒有顯示中的回報
+// 用途：改差勤後只重建文字（不存歷史、不自動複製）；切時段時清空
+let lastReportKind = null;
 SLOTS.forEach(s => slotStates[s] = {});
 const dutyMap = {};  // 目前時段的差勤，key=姓名 value=差勤
 
@@ -1008,6 +1011,7 @@ function switchSlot(slot) {
   undoStack = []; updateUndoBtn(); // 換時段清空復原堆疊
   updateSummary();
   updateStats();
+  lastReportKind = null; // 切時段：舊回報失效，不留給新時段刷新
   document.getElementById('outputBox').style.display = 'none';
   document.getElementById('copyBtn').style.display = 'none';
   saveState();
@@ -1182,6 +1186,7 @@ function setDuty(duty) {
   updateSummary();
   updateSlotDots();
   updateStats();
+  refreshReportIfVisible();
   saveState();
 }
 
@@ -1269,11 +1274,19 @@ function askReset() {
 function closeConfirm() { document.getElementById('confirmBackdrop').classList.remove('show'); }
 function doReset() {
   closeConfirm();
+  const box = document.getElementById('outputBox');
+  const wasVisible = window.getComputedStyle(box).display !== 'none' && !!lastReportKind;
   snapshot();
   slotStates[currentSlot] = {};
   loadSlotIntoDutyMap(); // 重置並重新套用 departed 樣式
-  document.getElementById('outputBox').style.display = 'none';
-  document.getElementById('copyBtn').style.display = 'none';
+  if (wasVisible) {
+    // 回報本來就顯示中：刷新成 0 員差勤的正確文字，不要只藏起來（否則再顯示會是舊數字）
+    box.textContent = buildReportText(lastReportKind);
+    document.getElementById('copyBtn').style.display = 'block';
+  } else {
+    box.style.display = 'none';
+    document.getElementById('copyBtn').style.display = 'none';
+  }
   document.getElementById('parseResult').innerHTML = '';
   document.getElementById('textInput').value = ''; autoGrowInput();
   updateSummary();
@@ -1602,6 +1615,7 @@ function parseText() {
   updateSummary();
   updateSlotDots();
   updateStats();
+  refreshReportIfVisible();
   saveState();
 }
 
@@ -1633,7 +1647,8 @@ function getReportData() {
 }
 
 /* 休假點名專屬格式：主體是「正常假N員(名單)」，外派不列入 */
-function generateLeaveReport() {
+// 純函式：只回傳文字，不碰 DOM、不存歷史、不複製
+function buildLeaveReportText() {
   let d = new Date(dateInput.value + 'T00:00:00');
   if (isNaN(d)) d = new Date();
   const month = d.getMonth() + 1, day = d.getDate();
@@ -1669,11 +1684,15 @@ function generateLeaveReport() {
   lines.push(`合計差事：${totalAbsent}員`);
   lines.push(`實到：${present}員`);
   lines.push('請區隊長核示，謝謝區隊長。');
-  showReport(lines.join('\n'));
+  return lines.join('\n');
 }
 
-function generateReport() {
-  if (isLeaveSlot()) return generateLeaveReport();
+function generateLeaveReport() {
+  lastReportKind = 'leave';
+  showReport(buildLeaveReportText());
+}
+
+function buildStandardReportText() {
   const { month, day, rollLabel, total, groups, totalAbsent, present, departed } = getReportData();
   const lines = [`報告區隊長，以下為`, `${month}月${day}日 一中隊 ${rollLabel} 人數`, ''];
   if (departed.size > 0) lines.push(`（1700 已出發 ${departed.size} 員，不列入本次點名）`);
@@ -1692,7 +1711,12 @@ function generateReport() {
   const presentNames = isVacationSlot() && groups['有意願']?.length ? `（${groups['有意願'].join('、')}）` : '';
   lines.push(`實到：${present} 員${presentNames}`);
   lines.push('請區隊長核示，謝謝區隊長。');
-  showReport(lines.join('\n'));
+  return lines.join('\n');
+}
+
+function generateReport() {
+  lastReportKind = isLeaveSlot() ? 'leave' : 'standard';
+  showReport(buildReportText(lastReportKind));
 }
 
 /* ===== 分項回報（建置班／組別各自獨立）=====
@@ -1704,7 +1728,7 @@ ROSTER.concat(VACATION_EXTRAS).forEach(sq => sq.classes.forEach(c => {
 }));
 const GROUP_ORDER = Object.keys(GROUPS);
 
-function buildBreakdownReport(keyOf, order, fallback) {
+function buildBreakdownReportText(keyOf, order, fallback) {
   const { month, day, rollLabel, total, groups, totalAbsent, present, departed } = getReportData();
   const lines = [`報告區隊長，以下為`, `${month}月${day}日 一中隊 ${rollLabel} 人數`, ''];
   if (departed.size > 0) lines.push(`（1700 已出發 ${departed.size} 員，不列入本次點名）`);
@@ -1730,11 +1754,36 @@ function buildBreakdownReport(keyOf, order, fallback) {
   const presentNames = isVacationSlot() && groups['有意願']?.length ? `（${groups['有意願'].join('、')}）` : '';
   lines.push(`實到：${present} 員${presentNames}`);
   lines.push('請區隊長核示，謝謝區隊長。');
-  showReport(lines.join('\n'));
+  return lines.join('\n');
 }
 
-function generateClassReport() { buildBreakdownReport(n => nameToClass[n], CLASS_ORDER, '中隊部'); }
-function generateGroupReport() { buildBreakdownReport(n => nameToGroup[n], GROUP_ORDER, '未編組'); }
+// 依目前顯示中的回報種類重建文字（純函式分派）
+function buildReportText(kind) {
+  switch (kind) {
+    case 'leave': return buildLeaveReportText();
+    case 'class': return buildBreakdownReportText(n => nameToClass[n], CLASS_ORDER, '中隊部');
+    case 'group': return buildBreakdownReportText(n => nameToGroup[n], GROUP_ORDER, '未編組');
+    case 'standard':
+    default: return isLeaveSlot() ? buildLeaveReportText() : buildStandardReportText();
+  }
+}
+
+// 只有回報目前顯示中才刷新：只改 textContent，不存歷史、不自動複製、不捲動
+function refreshReportIfVisible() {
+  if (!lastReportKind) return;
+  const box = document.getElementById('outputBox');
+  if (!box || window.getComputedStyle(box).display === 'none') return;
+  box.textContent = buildReportText(lastReportKind);
+}
+
+function generateClassReport() {
+  lastReportKind = 'class';
+  showReport(buildReportText('class'));
+}
+function generateGroupReport() {
+  lastReportKind = 'group';
+  showReport(buildReportText('group'));
+}
 
 function showReport(text) {
   const box = document.getElementById('outputBox');
@@ -1841,7 +1890,7 @@ function undo() {
       if (b) b.className = 'member-btn departed';
     });
   }
-  updateSummary(); updateSlotDots(); updateStats(); saveState(); updateUndoBtn();
+  updateSummary(); updateSlotDots(); updateStats(); refreshReportIfVisible(); saveState(); updateUndoBtn();
 }
 function updateUndoBtn() {
   const b = document.getElementById('undoBtn');
@@ -1935,7 +1984,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.03c';
+const APP_VERSION = '2026.12.10a';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
