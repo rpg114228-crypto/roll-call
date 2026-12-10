@@ -1502,9 +1502,16 @@ function parseText() {
     const afterKw = line.substring(kwIdx + matchedKw.length);
     const matched = greedyExtractNames(afterKw);
 
+    // 第 4 步：取出本行申報的「N員」人數，稍後與實際認到的人數比對。
+    // 只取第一個「數字＋員／名」，「117通訊組」這類沒有「員」的不算。
+    const declaredMatch = line.match(/(\d+)\s*[員名]/);
+    const declared = declaredMatch ? parseInt(declaredMatch[1], 10) : null;
+
     // 若沒找到個人姓名，先看同行組別，再用跨行上下文
     let groupApplied = false;
     let groupUsedName = null;
+    let groupBlocked = false; // 申報人數與組人數不符，禁止整組套用
+    let groupSize = 0;
     // 行內有寫人名但名冊找不到（打錯字）→ 不能退回整組套用，否則一個人會變整組
     const NON_NAME_RE = /應到|實到|合計|差事|點名|建置|建制|中隊|區隊|大隊|人數|以上|報告|核示|謝謝|班長|[一二三四五六七八九十\d]+班|海軍測量|測量|攔管|通資電|雷達|通訊|航電|氣象|人事|資管|後管|全組|全班|人員|表演/g;
     const nameSegs = afterKw.replace(NON_NAME_RE, ' ').split(/[、，,\s\/(（)）：:＋+\d員名\-—]+/)
@@ -1540,8 +1547,17 @@ function parseText() {
       groupUsedName = detected; // 沿用本行開頭偵測到的組別，避免誤套跨行組別
       if (groupUsedName && GROUPS[groupUsedName]) {
         // 非全員時段不把大隊部與外派套進去
-        groupMembersInSlot(GROUPS[groupUsedName], currentSlot).forEach(n => matched.push(n));
-        groupApplied = true;
+        const membersInSlot = groupMembersInSlot(GROUPS[groupUsedName], currentSlot);
+        groupSize = membersInSlot.length;
+        // 第 4 步：整組套用只在「沒寫 N員」或「申報人數剛好等於組人數」時才允許。
+        // 例如「1員公假 117通訊組」申報 1 員、組有 10 人，整組套用會多算 9 員，必須擋下來。
+        if (declared === null || declared === groupSize) {
+          membersInSlot.forEach(n => matched.push(n));
+          groupApplied = true;
+        } else {
+          groupBlocked = true;
+          logEvent('warn', `解析：申報 ${declared} 員${matchedDuty}但沒寫人名，${groupUsedName}共 ${groupSize} 員，無法整組套用（「${line}」）`);
+        }
       }
     }
 
@@ -1564,6 +1580,29 @@ function parseText() {
       item.className = 'parse-item';
       item.innerHTML = `<span>${matchedDuty}</span>：${matched.join('、')}（${matched.length} 員）`;
       resultDiv.appendChild(item);
+    }
+
+    // 第 4 步：申報人數比對。少算要警告（照實套用認到的那些人，不硬湊）；
+    // 整組被擋下時也要警告，讓使用者補人名。比對用人數（去重後），
+    // 打錯字未更正、多候選未套用的人都算缺額。
+    if (groupBlocked) {
+      const item = document.createElement('div');
+      item.className = 'parse-item unknown';
+      item.textContent = `⚠ 無法套用：申報 ${declared} 員${matchedDuty}，但沒寫人名；${groupUsedName}共 ${groupSize} 員，不整組套用 → 請補人名或寫全組人數`;
+      resultDiv.appendChild(item);
+    } else if (declared !== null && !groupApplied) {
+      const recognized = new Set(matched).size;
+      if (recognized !== declared) {
+        const diff = declared - recognized;
+        const msg = diff > 0
+          ? `⚠ 人數不符：申報 ${declared} 員${matchedDuty}、只認到 ${recognized} 員，缺 ${diff} 員 → 請核對名字`
+          : `⚠ 人數不符：申報 ${declared} 員${matchedDuty}、認到 ${recognized} 員，多 ${-diff} 員 → 請核對名字`;
+        logEvent('warn', `解析：${msg.replace(/^⚠ /, '')}（「${line}」）`);
+        const item = document.createElement('div');
+        item.className = 'parse-item unknown';
+        item.textContent = msg;
+        resultDiv.appendChild(item);
+      }
     }
 
     // 找未知姓名：純中文片段但不在名冊內（先剝掉統計／標題用語，避免誤報）
@@ -1967,7 +2006,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10c';
+const APP_VERSION = '2026.12.10d';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
