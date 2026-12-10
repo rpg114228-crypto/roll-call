@@ -702,7 +702,7 @@ body.dark .output-box { border-color: #444; }
   <input class="duty-search" id="dutySearch" placeholder="搜尋差勤…" oninput="filterDuty(this.value)">
   <div class="duty-recent" id="dutyRecent"></div>
   <div class="duty-options-grid">
-    <div class="duty-option opt-在勤"   onclick="setDuty('在勤')" style="grid-column:span 3;background:#f8f9fa;color:#555">在勤（清除）</div>
+    <div class="duty-option opt-在勤"   onclick="setDuty('在勤')" style="grid-column:span 3;background:#f8f9fa;color:#555">改回在勤</div>
     <div style="grid-column:span 3;font-size:0.72em;color:#aaa;padding:2px 4px">── 假別 ──</div>
     <div class="duty-option opt-公假"   onclick="setDuty('公假')">公假</div>
     <div class="duty-option opt-事假"   onclick="setDuty('事假')">事假</div>
@@ -1973,16 +1973,16 @@ function buildLeaveReportText() {
     '',
     `正常假${onLeave.length}員(${onLeave.join('、')})`,
     '',
-    '除',
   ];
-  let hasAbsent = false;
+  const dutyLines = [];
   DUTY_TYPES.slice(1).filter(t => groups[t]?.length)
     .sort((a, b) => groups[b].length - groups[a].length)
     .forEach(duty => {
-      hasAbsent = true;
-      lines.push(`${groups[duty].length}員${duty}（${groups[duty].join('、')}）`);
+      dutyLines.push(`${groups[duty].length}員${duty}（${groups[duty].join('、')}）`);
     });
-  if (!hasAbsent) lines.push('0員差事');
+  // 零差勤時不留懸空的「除」：有差勤才寫「除＋差勤列」，否則直接寫 0員差事
+  if (dutyLines.length) lines.push('除', ...dutyLines);
+  else lines.push('0員差事');
   lines.push(`合計差事：${totalAbsent}員`);
   lines.push(`實到：${present}員`);
   lines.push('請區隊長核示，謝謝區隊長。');
@@ -1997,17 +1997,18 @@ function generateLeaveReport() {
 function buildStandardReportText() {
   const { month, day, rollLabel, total, groups, totalAbsent, present } = getReportData();
   const lines = [`報告區隊長，以下為`, `${month}月${day}日 一中隊 ${rollLabel} 人數`, ''];
-  lines.push(`應到 ${total} 員`, '除');
+  lines.push(`應到 ${total} 員`);
   const vacSkip = new Set(['有意願', '無資格']);
-  let hasAbsent = false;
+  const dutyLines = [];
   const sortedDuties = DUTY_TYPES.slice(1).filter(d => groups[d]?.length).sort((a, b) => groups[b].length - groups[a].length);
   sortedDuties.forEach(duty => {
     if (isVacationSlot() && vacSkip.has(duty)) return;
-    hasAbsent = true;
-    lines.push(`${groups[duty].length} 員 ${duty}`);
-    lines.push(`（${groups[duty].join('、')}）`);
+    dutyLines.push(`${groups[duty].length} 員 ${duty}`);
+    dutyLines.push(`（${groups[duty].join('、')}）`);
   });
-  if (!hasAbsent) lines.push('0 員差事');
+  // 零差勤時不留懸空的「除」：有差勤才寫「除＋差勤列」，否則直接寫 0 員差事
+  if (dutyLines.length) lines.push('除', ...dutyLines);
+  else lines.push('0 員差事');
   lines.push(`合計差事：${totalAbsent} 員`);
   const presentNames = isVacationSlot() && groups['有意願']?.length ? `（${groups['有意願'].join('、')}）` : '';
   lines.push(`實到：${present} 員${presentNames}`);
@@ -2032,16 +2033,15 @@ const GROUP_ORDER = Object.keys(GROUPS);
 function buildBreakdownReportText(keyOf, order, fallback) {
   const { month, day, rollLabel, total, groups, totalAbsent, present } = getReportData();
   const lines = [`報告區隊長，以下為`, `${month}月${day}日 一中隊 ${rollLabel} 人數`, ''];
-  lines.push(`應到 ${total} 員`, '除');
+  lines.push(`應到 ${total} 員`);
   // 與標準回報相同：研習假時段「有意願」和「無資格」都不算差事（H5：否則列出加總 ≠ 合計差事）
   const vacSkip = new Set(['有意願', '無資格']);
-  let hasAbsent = false;
+  const dutyLines = [];
   const rank = k => { const i = order.indexOf(k); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
   const sortedDuties = DUTY_TYPES.slice(1).filter(d => groups[d]?.length).sort((a, b) => groups[b].length - groups[a].length);
   sortedDuties.forEach(duty => {
     if (isVacationSlot() && vacSkip.has(duty)) return;
-    hasAbsent = true;
-    lines.push(`${groups[duty].length} 員 ${duty}`);
+    dutyLines.push(`${groups[duty].length} 員 ${duty}`);
     const bucket = {};
     groups[duty].forEach(name => {
       const k = keyOf(name) || fallback;
@@ -2049,9 +2049,11 @@ function buildBreakdownReportText(keyOf, order, fallback) {
       bucket[k].push(name);
     });
     Object.keys(bucket).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-      .forEach(k => lines.push(`  ${k}：${bucket[k].join('、')}`));
+      .forEach(k => dutyLines.push(`  ${k}：${bucket[k].join('、')}`));
   });
-  if (!hasAbsent) lines.push('0 員差事');
+  // 零差勤時不留懸空的「除」：有差勤才寫「除＋差勤列」，否則直接寫 0 員差事
+  if (dutyLines.length) lines.push('除', ...dutyLines);
+  else lines.push('0 員差事');
   lines.push(`合計差事：${totalAbsent} 員`);
   const presentNames = isVacationSlot() && groups['有意願']?.length ? `（${groups['有意願'].join('、')}）` : '';
   lines.push(`實到：${present} 員${presentNames}`);
@@ -2283,7 +2285,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10n';
+const APP_VERSION = '2026.12.10o';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
