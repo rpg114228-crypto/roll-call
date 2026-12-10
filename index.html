@@ -1849,11 +1849,13 @@ function buildBreakdownReportText(keyOf, order, fallback) {
   const { month, day, rollLabel, total, groups, totalAbsent, present } = getReportData();
   const lines = [`報告區隊長，以下為`, `${month}月${day}日 一中隊 ${rollLabel} 人數`, ''];
   lines.push(`應到 ${total} 員`, '除');
+  // 與標準回報相同：研習假時段「有意願」和「無資格」都不算差事（H5：否則列出加總 ≠ 合計差事）
+  const vacSkip = new Set(['有意願', '無資格']);
   let hasAbsent = false;
   const rank = k => { const i = order.indexOf(k); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
   const sortedDuties = DUTY_TYPES.slice(1).filter(d => groups[d]?.length).sort((a, b) => groups[b].length - groups[a].length);
   sortedDuties.forEach(duty => {
-    if (isVacationSlot() && duty === '無資格') return;
+    if (isVacationSlot() && vacSkip.has(duty)) return;
     hasAbsent = true;
     lines.push(`${groups[duty].length} 員 ${duty}`);
     const bucket = {};
@@ -2094,7 +2096,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10e';
+const APP_VERSION = '2026.12.10f';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
