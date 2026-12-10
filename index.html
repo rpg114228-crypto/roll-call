@@ -1371,9 +1371,15 @@ function fuzzyMatchName(seg) {
 }
 
 /* ===== 文字解析 ===== */
-// 多筆差勤擠在同一行時（整段沒換行／一行塞好幾筆），在「N員」前自動補斷行。
+// 多筆差勤擠在同一行時（整段沒換行／一行塞好幾筆），在第二筆差勤前自動補斷行。
 // 「應到5員」「實到2員」這種統計數字前面有「到／共／計」，不切。
-// force=true（按「整理換行」）時不看行數，每個「N員」前都切。
+// 第 5 步：逐行判斷，不再用「總 N員數 vs 總行數」啟發式（舊邏輯：
+// 「公假：謝文杰／1員站哨 吳宗祐 2員班消 許惠琳」總數 2、行數 2 就不切，
+// 第二行被當成一行解析，許惠琳被算成站哨、班消變 0 員）。
+// 宣告開頭有兩種：(a)「N員／N名」後面緊接差勤關鍵字（例如「2員班消」）；
+// (b) 差勤關鍵字，前面是 ，、, ；; 或空白（例如「公假：A，站哨：B」）。
+// 不切的情況：「1員公假 117通訊組」（只有一個宣告）、「數學輔導(正課)」括號內的正課、
+// 「公假：A，2員 B」（第二筆沒寫差勤名，視為第一筆的續行）。
 // 每組回報都以「實到N員」結尾 → 後面黏著的下一組（117後管組、1330、【日期】…）一律斷開並空一行。
 // 沒寫「員」時數字會跟年班黏在一起：「實到11117人事組」＝實到11＋117人事組、「實到6116航電」＝實到6＋116航電。
 // 另外「…（陳冠彰）117通訊組」這種組名黏在別行尾巴的，也在「年班＋組名」前斷開。
@@ -1392,15 +1398,97 @@ function breakAfterPresent(text) {
 }
 
 function autoBreakLines(text, force) {
+  // force 參數保留給「整理換行」按鈕呼叫用；第 5 步起 parseText 與「整理換行」
+  // 共用同一套逐行邏輯，不再分 force / 非 force 兩種結果。
   text = breakAfterPresent(text);
-  const nonEmptyLines = text.split(/\n/).filter(s => s.trim()).length;
-  const dutyDecls = (text.match(/\d+\s*[員名]/g) || []).length;
-  if (!force && dutyDecls <= nonEmptyLines) return text;
-  return text.replace(/([到共計])?(\d+\s*[員名])/g, (m, pre, body, off) => {
-    if (pre) return m;
-    const prev = text.slice(0, off).replace(/[ \t]+$/, '');
-    return (prev === '' || prev.endsWith('\n')) ? body : '\n' + body;
-  }).replace(/[ \t]+\n/g, '\n');
+  // 關鍵字依長度降序：掃描時取最長匹配（例如「數學輔導」優先於「正課」）
+  const kws = Object.keys(dutyKeywords).sort((a, b) => b.length - a.length);
+  const SEP_BEFORE_KW = new Set(['，', '、', ',', '；', ';', ' ', '\t']);
+  // 找出字串裡所有「差勤關鍵字出現位置」（不重疊、最長匹配）
+  function findKeywordOccurrences(s) {
+    const occ = [];
+    const ll = s.toLowerCase();
+    let i = 0;
+    while (i < s.length) {
+      let hit = null;
+      for (const kw of kws) {
+        if (ll.startsWith(kw.toLowerCase(), i)) { hit = kw; break; }
+      }
+      if (hit) { occ.push({ index: i, kw: hit }); i += hit.length; }
+      else i++;
+    }
+    return occ;
+  }
+  // 某個 N員 token 前面的非空白字元是不是 到／共／計（統計數字，不算宣告）
+  function isStatCount(s, idx) {
+    const prev = s.slice(0, idx).replace(/[ \t]+$/, '');
+    const ch = prev.slice(-1);
+    return ch === '到' || ch === '共' || ch === '計';
+  }
+  // 把一行切成多行（每行一個差勤宣告）
+  function splitLine(line) {
+    const occs = findKeywordOccurrences(line);
+    // (a) N員 token：後面緊接差勤關鍵字才算新宣告的開頭
+    // （例如「2員班消」；「2員 吳宗祐」沒寫差勤名，視為續行，不切）
+    const nTokens = [];
+    const reN = /(\d+)\s*[員名]/g;
+    let m;
+    while ((m = reN.exec(line)) !== null) {
+      if (isStatCount(line, m.index)) continue;
+      const end = m.index + m[0].length;
+      const kwAfter = occs.find(o => o.index >= end && /^[ \t（(:：]*$/.test(line.slice(end, o.index)));
+      nTokens.push({ index: m.index, end, hasKwAfter: !!kwAfter });
+    }
+    // 候選切點
+    const cands = [];
+    for (const t of nTokens) if (t.hasKwAfter) cands.push({ index: t.index, kind: 'n' });
+    for (const o of occs) {
+      if (o.index === 0) { cands.push({ index: o.index, kind: 'k' }); continue; }
+      if (SEP_BEFORE_KW.has(line[o.index - 1])) cands.push({ index: o.index, kind: 'k' });
+    }
+    cands.sort((a, b) => a.index - b.index);
+    if (cands.length <= 1) return [line];
+    // 某個候選點之前最近一個 token（關鍵字出現或 N員 token）的結束位置
+    function prevTokenEnd(idx) {
+      let end = -1;
+      for (const o of occs) if (o.index < idx) end = Math.max(end, o.index + o.kw.length);
+      for (const t of nTokens) if (t.index < idx) end = Math.max(end, t.end);
+      return end;
+    }
+    const cuts = [];
+    for (let ci = 1; ci < cands.length; ci++) {
+      const c = cands[ci];
+      const pe = prevTokenEnd(c.index);
+      const between = pe >= 0 ? line.slice(pe, c.index) : line.slice(0, c.index);
+      // 緊接在上一個 token 後面（只有空白／冒號）→ 屬於同一個宣告，不切
+      // （例如「2員班消」的班消、「有意願 10員」的 10員）
+      if (/^[ \t：:]*$/.test(between)) continue;
+      cuts.push(c.index);
+    }
+    if (cuts.length === 0) return [line];
+    const parts = [];
+    let start = 0;
+    for (const cut of cuts) {
+      parts.push(line.slice(start, cut));
+      start = cut;
+    }
+    parts.push(line.slice(start));
+    return parts.map(p => p.trim()).filter(p => p);
+  }
+  const outLines = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) { outLines.push(line); continue; }
+    // 迭代切分直到穩定（每段最多一個宣告；上限 5 次防呆）
+    let parts = [line];
+    for (let round = 0; round < 5; round++) {
+      const next = [];
+      for (const p of parts) next.push(...splitLine(p));
+      if (next.length === parts.length) break;
+      parts = next;
+    }
+    outLines.push(...parts);
+  }
+  return outLines.join('\n').replace(/[ \t]+\n/g, '\n');
 }
 
 // 輸入框跟著內容長高（上限 65vh，超過再捲動）
@@ -2006,7 +2094,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10d';
+const APP_VERSION = '2026.12.10e';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
