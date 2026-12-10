@@ -1448,8 +1448,12 @@ function parseText() {
 
     let matchedDuty = null, matchedKw = null;
     const ll = line.toLowerCase();
+    // 最長關鍵字優先：短關鍵字可能是長關鍵字的子字串，
+    // 例如「數學輔導(正課)」同時含有「正課」和「數學輔導」，必須命中較長的「數學輔導」。
+    // 同長時保留 dutyKeywords 的插入順序（先出現者勝）。
     for (const [kw, duty] of Object.entries(dutyKeywords)) {
-      if (ll.includes(kw.toLowerCase())) { matchedDuty = duty; matchedKw = kw; break; }
+      const kl = kw.toLowerCase();
+      if (ll.includes(kl) && (!matchedKw || kl.length > matchedKw.length)) { matchedDuty = duty; matchedKw = kw; }
     }
     // 關鍵字沒中：任何「◯◯社」都歸社團（動漫社、愛心社、吉他社…）
     if (!matchedDuty) {
@@ -1569,6 +1573,8 @@ function parseText() {
       .filter(s => s.length >= 2 && /^[一-鿿]+$/.test(s))
       .forEach(seg => {
         if ([...fuzzyHandled].some(h => seg.includes(h))) return;   // 已自動更正或已列為多候選
+        // 差勤名本身不是人名：「數學輔導(正課)」括號裡的「正課」不要報「找不到」
+        if (DUTY_TYPES.includes(seg) || Object.values(dutyKeywords).includes(seg)) return;
         if (greedyExtractNames(seg).length === 0) {
           unknown.push(seg);
           logEvent('warn', `解析：找不到「${seg}」（差勤：${matchedDuty}）`);
@@ -1961,7 +1967,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10b';
+const APP_VERSION = '2026.12.10c';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
