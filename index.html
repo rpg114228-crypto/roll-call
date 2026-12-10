@@ -918,6 +918,11 @@ function groupMembersInSlot(members, slot) {
   return isFullRoster(slot) ? members : members.filter(n => !EXTRA_NAMES.has(n));
 }
 
+// 當時段是否在隊上：非全員時段的大隊部／外派不在隊，搜尋不應命中、Enter 不應開選單
+function isMemberInSlot(name) {
+  return isFullRoster() || !EXTRA_NAMES.has(name);
+}
+
 function getTotal() {
   if (!isVacationSlot()) return isFullRoster() ? FULL_TOTAL : NORMAL_TOTAL;
   // 研習假：有回報任何差勤的人才算有資格（應到），在勤（未回報）= 無資格，不算進應到
@@ -1069,6 +1074,8 @@ function loadSlotIntoDutyMap() {
 
   // 各時段個別回報、互不繼承：這裡只讀自己 slotStates[currentSlot] 的資料
   updateSlotDots();
+  // 重設按鈕 class 會洗掉搜尋 highlight：依目前搜尋字串重算（不捲動），切時段／清除／載入後 highlight 不消失
+  doSearch(document.getElementById('searchInput').value || '', false);
 }
 
 function updateSlotDots() {
@@ -1210,14 +1217,21 @@ function setDuty(duty) {
 function applyDuty(name, duty) {
   dutyMap[name] = duty;
   const btn = document.getElementById('btn-' + name);
-  if (btn) btn.className = 'member-btn' + (duty !== '在勤' ? ' duty-' + duty : '');
+  if (btn) {
+    // 搜尋 highlight／dimmed 是搜尋狀態，不是差勤狀態：改差勤、復原時不要把它洗掉
+    const keep = (btn.classList.contains('highlighted') ? ' highlighted' : '')
+               + (btn.classList.contains('dimmed') ? ' dimmed' : '');
+    btn.className = 'member-btn' + (duty !== '在勤' ? ' duty-' + duty : '') + keep;
+  }
 }
 
 /* ===== 搜尋 ===== */
-function doSearch(q) {
+// scroll：直接打字搜尋時捲到第一個命中；切時段／清除／載入時重算 highlight 不捲動，避免畫面亂跳
+function doSearch(q, scroll = true) {
   q = q.trim();
   document.querySelectorAll('.member-btn').forEach(btn => {
     if (btn.classList.contains('departed')) return; // 不干擾 departed 樣式
+    if (!isMemberInSlot(btn.dataset.name)) { btn.classList.remove('highlighted'); return; } // 當時段不在隊（大隊部／外派）：搜尋不命中
     if (!q) {
       btn.classList.remove('dimmed', 'highlighted');
     } else if (btn.textContent.includes(q)) {
@@ -1228,7 +1242,7 @@ function doSearch(q) {
       btn.classList.remove('highlighted');
     }
   });
-  if (q) {
+  if (q && scroll) {
     const first = document.querySelector('.member-btn.highlighted');
     if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
@@ -2169,7 +2183,10 @@ function renderRecent() {
 /* ===== 搜尋 Enter 直接開選單 ===== */
 function searchKey(e) {
   if (e.key === 'Enter') {
-    const first = document.querySelector('.member-btn.highlighted:not(.departed)');
+    // 只對當時段在隊的命中開選單：不在隊的人（大隊部／外派）不會被 highlight，Enter 直接跳過；
+    // 查詢只命中不在隊的人時，不開選單、不做任何事
+    const first = [...document.querySelectorAll('.member-btn.highlighted:not(.departed)')]
+      .find(b => isMemberInSlot(b.dataset.name));
     if (first) { e.preventDefault(); openMenu(null, first.dataset.name); }
   }
 }
@@ -2189,7 +2206,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10h';
+const APP_VERSION = '2026.12.10i';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
