@@ -878,10 +878,12 @@ const dutyKeywords = {
   '內務檢查':'內務檢查','打內務':'內務檢查',
 };
 
-const SLOTS = ['早點名','早餐','0740','1200','1330','1640','1700','1850','晚點名','軍訓課','休假','研習假','研習1700','研習1800'];
+const SLOTS = ['早點名','早餐','0740','1200','1330','1640','1700','1850','晚點名','軍訓課','休假','研習假'];
 
-const SLOT_LABELS = { '早餐':'早餐點名','0740':'0740 點名','1200':'1200 點名','1330':'1330 點名','1640':'1640 點名','1700':'1700 點名','1850':'1850 點名','休假':'正常假放假','研習假':'研習假點名','研習1700':'研習假 1700 集合','研習1800':'研習假 1800 集合' };
-const VACATION_SLOTS = new Set(['研習假','研習1700','研習1800']);
+const SLOT_LABELS = { '早餐':'早餐點名','0740':'0740 點名','1200':'1200 點名','1330':'1330 點名','1640':'1640 點名','1700':'1700 點名','1850':'1850 點名','休假':'正常假放假','研習假':'研習假點名' };
+const VACATION_SLOTS = new Set(['研習假']);
+// 已刪除的時段（2026-12-10 起只留「研習假」）：舊手機 localStorage 若還存著它們，loadState() 會轉到研習假並清掉
+const REMOVED_SLOTS = ['研習1700','研習1800'];
 // 休假點名：專屬回報格式（正常假名單＋差事），外派不需要到，應到即隊上 159 人
 const LEAVE_SLOT = '休假';
 function isLeaveSlot(slot) { return (slot || currentSlot) === LEAVE_SLOT; }
@@ -916,16 +918,9 @@ function groupMembersInSlot(members, slot) {
   return isFullRoster(slot) ? members : members.filter(n => !EXTRA_NAMES.has(n));
 }
 
-// 研習1700 已出發人員（有任何差勤的人）
-function get1700Departed() {
-  return new Set(Object.keys(slotStates['研習1700'] || {}).filter(n => slotStates['研習1700'][n] === '有意願'));
-}
-
 function getTotal() {
   if (!isVacationSlot()) return isFullRoster() ? FULL_TOTAL : NORMAL_TOTAL;
   // 研習假：有回報任何差勤的人才算有資格（應到），在勤（未回報）= 無資格，不算進應到
-  // 研習1800 不必再扣 get1700Departed()：loadSlotIntoDutyMap 只繼承無資格／無意願，
-  // 已出發者留在「在勤」本來就被 qualified 濾掉了，再扣一次會重複扣成負數。
   const qualified = Object.values(dutyMap).filter(d => d !== '在勤' && d !== '無資格').length;
   return qualified;
 }
@@ -1034,22 +1029,7 @@ function loadSlotIntoDutyMap() {
     }
   });
 
-  // 研習1800：繼承研習1700的無資格/無意願，並標示已出發者
-  if (currentSlot === '研習1800') {
-    const setup1700 = slotStates['研習1700'] || {};
-    Object.entries(setup1700).forEach(([name, duty]) => {
-      if ((duty === '無資格' || duty === '無意願') && dutyMap.hasOwnProperty(name) && dutyMap[name] === '在勤') {
-        dutyMap[name] = duty;
-        const btn = document.getElementById('btn-' + name);
-        if (btn) btn.className = `member-btn duty-${duty}`;
-      }
-    });
-    get1700Departed().forEach(name => {
-      const btn = document.getElementById('btn-' + name);
-      if (btn) btn.className = 'member-btn departed';
-    });
-  }
-
+  // 各時段個別回報、互不繼承：這裡只讀自己 slotStates[currentSlot] 的資料
   updateSlotDots();
 }
 
@@ -1175,11 +1155,10 @@ function closeMenu() {
 
 function setDuty(duty) {
   snapshot();
-  const departed = currentSlot === '研習1800' ? get1700Departed() : new Set();
   if (currentMember) {
-    if (!departed.has(currentMember)) applyDuty(currentMember, duty);
+    applyDuty(currentMember, duty);
   } else if (currentClassMembers) {
-    currentClassMembers.forEach(name => { if (!departed.has(name)) applyDuty(name, duty); });
+    currentClassMembers.forEach(name => { applyDuty(name, duty); });
   }
   if (duty !== '在勤') addRecent(duty);
   closeMenu();
@@ -1278,7 +1257,7 @@ function doReset() {
   const wasVisible = window.getComputedStyle(box).display !== 'none' && !!lastReportKind;
   snapshot();
   slotStates[currentSlot] = {};
-  loadSlotIntoDutyMap(); // 重置並重新套用 departed 樣式
+  loadSlotIntoDutyMap(); // 重置
   if (wasVisible) {
     // 回報本來就顯示中：刷新成 0 員差勤的正確文字，不要只藏起來（否則再顯示會是舊數字）
     box.textContent = buildReportText(lastReportKind);
@@ -1298,6 +1277,8 @@ function doReset() {
 /* ===== 儲存狀態 ===== */
 function saveState() {
   try {
+    // 存檔時也不寫回已刪除時段的舊資料
+    REMOVED_SLOTS.forEach(s => { delete slotStates[s]; });
     slotStates[currentSlot] = Object.fromEntries(Object.entries(dutyMap).filter(([,d]) => d !== '在勤'));
     const state = { date: dateInput.value, currentSlot, slotStates, view: currentView };
     localStorage.setItem('rollcall_state', JSON.stringify(state));
@@ -1311,9 +1292,15 @@ function loadState() {
     const state = JSON.parse(raw);
     if (state.date) dateInput.value = state.date;
     if (state.slotStates) {
+      // 清掉已刪除時段（研習1700／研習1800）的舊資料，不要留紅點或殘留
+      REMOVED_SLOTS.forEach(s => { delete state.slotStates[s]; });
       SLOTS.forEach(s => { slotStates[s] = state.slotStates[s] || {}; });
     }
-    if (state.currentSlot && SLOTS.includes(state.currentSlot)) {
+    if (state.currentSlot && REMOVED_SLOTS.includes(state.currentSlot)) {
+      // 當時停在已刪除的研習時段：轉到唯一保留的研習假
+      currentSlot = '研習假';
+      document.querySelectorAll('.slot-tab').forEach(t => t.classList.toggle('active', t.dataset.slot === currentSlot));
+    } else if (state.currentSlot && SLOTS.includes(state.currentSlot)) {
       currentSlot = state.currentSlot;
       document.querySelectorAll('.slot-tab').forEach(t => t.classList.toggle('active', t.dataset.slot === currentSlot));
     }
@@ -1626,15 +1613,13 @@ function getReportData() {
   const month = d.getMonth() + 1;
   const day = d.getDate();
   const rollLabel = SLOT_LABELS[currentSlot] || currentSlot;
-  const departed = currentSlot === '研習1800' ? get1700Departed() : new Set();
   const total = getTotal();
   const groups = {};
   DUTY_TYPES.slice(1).forEach(t => groups[t] = []);
-  // departed 的人不列入 1800 的差勤計算
   // 非全員時段：大隊部與外派不在隊上（應到已不含他們），貼文若寫了他們的差勤不能扣實到
   const offRoster = isFullRoster() ? new Set() : EXTRA_NAMES;
   Object.entries(dutyMap).forEach(([name, duty]) => {
-    if (duty !== '在勤' && !departed.has(name) && !offRoster.has(name)) {
+    if (duty !== '在勤' && !offRoster.has(name)) {
       if (!groups[duty]) groups[duty] = []; // 防呆：舊版殘留的差勤名
       groups[duty].push(name);
     }
@@ -1643,7 +1628,7 @@ function getReportData() {
   const totalAbsent = isVacationSlot()
     ? Object.entries(groups).reduce((s, [t, a]) => s + (vacExclude.has(t) ? 0 : a.length), 0)
     : Object.values(groups).reduce((s, a) => s + a.length, 0);
-  return { month, day, rollLabel, total, groups, totalAbsent, present: total - totalAbsent, departed };
+  return { month, day, rollLabel, total, groups, totalAbsent, present: total - totalAbsent };
 }
 
 /* 休假點名專屬格式：主體是「正常假N員(名單)」，外派不列入 */
@@ -1693,9 +1678,8 @@ function generateLeaveReport() {
 }
 
 function buildStandardReportText() {
-  const { month, day, rollLabel, total, groups, totalAbsent, present, departed } = getReportData();
+  const { month, day, rollLabel, total, groups, totalAbsent, present } = getReportData();
   const lines = [`報告區隊長，以下為`, `${month}月${day}日 一中隊 ${rollLabel} 人數`, ''];
-  if (departed.size > 0) lines.push(`（1700 已出發 ${departed.size} 員，不列入本次點名）`);
   lines.push(`應到 ${total} 員`, '除');
   const vacSkip = new Set(['有意願', '無資格']);
   let hasAbsent = false;
@@ -1729,9 +1713,8 @@ ROSTER.concat(VACATION_EXTRAS).forEach(sq => sq.classes.forEach(c => {
 const GROUP_ORDER = Object.keys(GROUPS);
 
 function buildBreakdownReportText(keyOf, order, fallback) {
-  const { month, day, rollLabel, total, groups, totalAbsent, present, departed } = getReportData();
+  const { month, day, rollLabel, total, groups, totalAbsent, present } = getReportData();
   const lines = [`報告區隊長，以下為`, `${month}月${day}日 一中隊 ${rollLabel} 人數`, ''];
-  if (departed.size > 0) lines.push(`（1700 已出發 ${departed.size} 員，不列入本次點名）`);
   lines.push(`應到 ${total} 員`, '除');
   let hasAbsent = false;
   const rank = k => { const i = order.indexOf(k); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
@@ -1884,12 +1867,6 @@ function undo() {
   if (!undoStack.length) return;
   const prev = JSON.parse(undoStack.pop());
   Object.keys(dutyMap).forEach(n => applyDuty(n, prev[n] || '在勤'));
-  if (currentSlot === '研習1800') {
-    get1700Departed().forEach(name => {
-      const b = document.getElementById('btn-' + name);
-      if (b) b.className = 'member-btn departed';
-    });
-  }
   updateSummary(); updateSlotDots(); updateStats(); refreshReportIfVisible(); saveState(); updateUndoBtn();
 }
 function updateUndoBtn() {
@@ -1984,7 +1961,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10a';
+const APP_VERSION = '2026.12.10b';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
