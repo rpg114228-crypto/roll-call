@@ -36,6 +36,11 @@ body { font-family: 'Microsoft JhengHei', sans-serif; background: #f0f2f5; color
 /* === 時段分頁 === */
 .slot-tabs { display: flex; overflow-x: auto; background: white; border-bottom: 2px solid #ddd; -webkit-overflow-scrolling: touch; }
 .slot-tabs::-webkit-scrollbar { display: none; }
+.slot-tabs { scrollbar-width: none; } /* Firefox 也隱藏捲軸，改以漸層＋內陰影提示可捲動 */
+/* 時段列捲動提示：右側（或左側）還有籤時，邊緣漸層淡出＋內陰影，提醒可以橫向捲動 */
+.slot-tabs.has-more { -webkit-mask-image: linear-gradient(to right, #000 84%, transparent 100%); mask-image: linear-gradient(to right, #000 84%, transparent 100%); box-shadow: inset -16px 0 12px -12px rgba(30,43,36,.35); }
+.slot-tabs.has-more-left { -webkit-mask-image: linear-gradient(to left, #000 84%, transparent 100%); mask-image: linear-gradient(to left, #000 84%, transparent 100%); box-shadow: inset 16px 0 12px -12px rgba(30,43,36,.35); }
+.slot-tabs.has-more.has-more-left { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16%, #000 84%, transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 16%, #000 84%, transparent 100%); box-shadow: inset 16px 0 12px -12px rgba(30,43,36,.35), inset -16px 0 12px -12px rgba(30,43,36,.35); }
 .slot-tab {
   flex: 0 0 auto; padding: 9px 14px; text-align: center; cursor: pointer;
   font-size: 0.88em; color: #888; border-bottom: 3px solid transparent;
@@ -1035,6 +1040,22 @@ const dutyMap = {};  // 目前時段的差勤，key=姓名 value=差勤
 let currentMember = null;   // 單人選單
 let currentClassMembers = null; // 全班選單
 
+/* ===== 時段列捲動提示 ===== */
+// 捲軸被隱藏，改以 has-more／has-more-left 漸層提示左右還有籤可捲
+function updateSlotScrollHint() {
+  const c = document.getElementById('slotTabs');
+  if (!c) return;
+  c.classList.toggle('has-more', c.scrollWidth > c.clientWidth + c.scrollLeft + 1);
+  c.classList.toggle('has-more-left', c.scrollLeft > 1);
+}
+// 切換時段後把當前籤捲進可視範圍，不要被切在畫面外
+function scrollActiveSlotIntoView(behavior) {
+  const tab = document.querySelector('.slot-tab.active');
+  if (tab && typeof tab.scrollIntoView === 'function') {
+    tab.scrollIntoView({ behavior: behavior || 'auto', block: 'nearest', inline: 'nearest' });
+  }
+}
+
 /* ===== 時段分頁 ===== */
 function buildSlotTabs() {
   const container = document.getElementById('slotTabs');
@@ -1046,6 +1067,9 @@ function buildSlotTabs() {
     tab.onclick = () => switchSlot(slot);
     container.appendChild(tab);
   });
+  container.addEventListener('scroll', updateSlotScrollHint, { passive: true });
+  updateSlotScrollHint();
+  scrollActiveSlotIntoView('auto');
 }
 
 function switchSlot(slot) {
@@ -1056,6 +1080,9 @@ function switchSlot(slot) {
   currentSlot = slot;
   // 更新 tab UI
   document.querySelectorAll('.slot-tab').forEach(t => t.classList.toggle('active', t.dataset.slot === slot));
+  // 當前籤可能被捲到畫面外：捲進可視範圍，並重算捲動提示
+  scrollActiveSlotIntoView('smooth');
+  updateSlotScrollHint();
   // 組別檢視的成員數會隨時段增減（全員時段才含大隊部與外派），需重建後再上色
   if (currentView === 'group') buildRoster();
   // 載入新時段
@@ -2220,7 +2247,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10l';
+const APP_VERSION = '2026.12.10m';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
@@ -2251,6 +2278,7 @@ function syncHeaderHeight() {
   document.documentElement.style.setProperty('--hdr-h', document.querySelector('.header').offsetHeight + 'px');
 }
 window.addEventListener('resize', syncHeaderHeight);
+window.addEventListener('resize', updateSlotScrollHint); // 視窗寬度變了，時段列是否溢出也要重算
 syncHeaderHeight();
 buildSlotTabs();
 buildRoster();
@@ -2259,6 +2287,8 @@ flushStorageWarnings(); // 載入時重置過損毀資料的話，在這裡記�
 checkRosterConsistency();
 updateSummary();
 updateStats();
+scrollActiveSlotIntoView('auto'); // loadState 可能換了時段，開頁就把當前籤捲進可視範圍
+updateSlotScrollHint();
 updateUndoBtn();
 renderFooter();
 registerSW();
