@@ -250,7 +250,8 @@ body { font-family: 'Microsoft JhengHei', sans-serif; background: #f0f2f5; color
 .stats-toggle:hover { background: #f5f5f5; }
 .stats-table { display: none; margin-top: 4px; background: white; border-radius: 8px; border: 1px solid #eee; overflow: hidden; }
 .stats-table.show { display: block; }
-.stats-row { display: grid; grid-template-columns: 1fr auto auto auto; padding: 7px 14px; border-bottom: 1px solid #f5f5f5; font-size: 0.85em; align-items: center; }
+.stats-row { display: grid; grid-template-columns: 1fr 3.2em 3.2em 3.2em; column-gap: 10px; padding: 7px 14px; border-bottom: 1px solid #f5f5f5; font-size: 0.85em; align-items: center; }
+.stats-row span:not(:first-child) { text-align: right; }
 .stats-row:last-child { border-bottom: none; }
 .stats-row.header { background: #f8f9fa; font-weight: bold; color: #777; font-size: 0.8em; }
 .stats-row .s-absent { color: #e74c3c; font-weight: bold; }
@@ -2219,7 +2220,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10k';
+const APP_VERSION = '2026.12.10l';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
