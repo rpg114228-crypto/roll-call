@@ -1384,6 +1384,21 @@ function detectGroupFromLine(line) {
   return null;
 }
 
+// 第 8 步：這些人名是否都屬於同一組（名冊裡每人只在一組，可唯一推回）。
+// 都屬同一組就回傳組名；混了多組、或有人不在名冊內就回傳 null，不猜。
+function commonGroupOf(names) {
+  const uniq = [...new Set(names)];
+  if (uniq.length === 0) return null;
+  let found = null;
+  for (const [g, members] of Object.entries(GROUPS)) {
+    if (uniq.every(n => members.includes(n))) {
+      if (found) return null;
+      found = g;
+    }
+  }
+  return found;
+}
+
 /* ===== 貪婪姓名匹配 ===== */
 function greedyExtractNames(str) {
   const results = [];
@@ -1684,7 +1699,10 @@ function parseText() {
     });
     unnamedSegs = unnamedSegs.filter(seg => !fuzzyHandled.has(seg) || fuzzyAmbig.some(a => a.startsWith(seg + '（')));
     if (matched.length === 0 && unnamedSegs.length === 0) {
-      groupUsedName = detected; // 沿用本行開頭偵測到的組別，避免誤套跨行組別
+      // 第 8 步：用跨行組別上下文（currentContext）。本行有寫組別時，
+      // currentContext 剛在行首被更新成本行組別；本行沒寫組別時，
+      // 沿用上一行組名（例如「通訊組」另起一行、下一行只寫「公假（全組）」）。
+      groupUsedName = currentContext;
       if (groupUsedName && GROUPS[groupUsedName]) {
         // 非全員時段不把大隊部與外派套進去
         const membersInSlot = groupMembersInSlot(GROUPS[groupUsedName], currentSlot);
@@ -1713,6 +1731,16 @@ function parseText() {
       }
     } else {
       matched.forEach(n => applyDuty(n, matchedDuty));
+      // 第 8 步：本行寫了人名且都屬同一組時，上下文跟著換成那組，
+      // 讓下一行沒寫組名的差勤（如「站哨（全組）」）能沿用；
+      // 多組人名混在一起時不猜，上下文不變。整組套用時上下文
+      // 本來就是那組，不用再改。上下文在整次貼上解析內保留，
+      // 直到出現另一個組名或另一組的人名才換掉（組名像小標題，
+      // 管到下一個組名出現為止）；空行不清除上下文。
+      if (matched.length > 0) {
+        const common = commonGroupOf(matched);
+        if (common) currentContext = common;
+      }
     }
 
     if (matched.length > 0 && !groupApplied) {
@@ -1743,6 +1771,19 @@ function parseText() {
         item.textContent = msg;
         resultDiv.appendChild(item);
       }
+    }
+
+    // 第 8 步：有差勤關鍵字、但既沒人名也沒組別（連跨行上下文都沒有），
+    // 舊行為是靜默丟掉；現在警告，讓使用者補人名或組名。
+    // （groupBlocked 已有自己的警告、unnamedSegs 非空時下面會有「找不到」警告，
+    // 兩種情況都不重複報。）
+    if (!groupApplied && !groupBlocked && matched.length === 0 && unnamedSegs.length === 0 && declared === null) {
+      const msg = `⚠ 無法套用：${matchedDuty} 沒有人名也沒有組別 → 請寫人名或組名`;
+      logEvent('warn', `解析：${msg.replace(/^⚠ /, '')}（「${line}」）`);
+      const item = document.createElement('div');
+      item.className = 'parse-item unknown';
+      item.textContent = msg;
+      resultDiv.appendChild(item);
     }
 
     // 找未知姓名：純中文片段但不在名冊內（先剝掉統計／標題用語，避免誤報）
@@ -2148,7 +2189,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10g';
+const APP_VERSION = '2026.12.10h';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
