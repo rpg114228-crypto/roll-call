@@ -939,14 +939,52 @@ Object.entries(GROUPS).forEach(([g, ms]) => ms.forEach(m => nameToGroup[m] = g))
 // 舊寫法別名：貼文若沿用舊字，解析時對應回名冊正式寫法（依 0928 建制班表）
 const NAME_ALIASES = { '温梧淮':'溫梧淮', '湯淞棋':'湯淞琪', '邱佩淇':'邱珮淇', '陳裕詳':'陳裕祥', '溫珮汝':'温珮汝' };
 
+/* ===== localStorage 安全讀取（M4）：版本＋結構驗證 =====
+   舊寫法是裸 JSON.parse，只防 parse 失敗、不驗陣列／物件：
+   存進去的若是字串等非陣列值，logEvent 的 errorLog.unshift、
+   saveHistory 的 historyList.unshift、addRecent 的 recentDuties.filter
+   都會在操作中段丟 TypeError，選單不關、摘要不更新、狀態不存檔。
+   這裡統一用 parseStoredArray：不是陣列就重置為空陣列並記一筆警告，
+   初始化完成後再一次寫進錯誤記錄。 */
+const STATE_VERSION = 1;
+const storageWarnings = [];
+function parseStoredArray(key, entryOk) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    if (Array.isArray(v)) return entryOk ? v.filter(entryOk) : v;
+  } catch (e) { /* 解析失敗：當作損毀處理 */ }
+  storageWarnings.push(`儲存資料「${key}」損毀或格式不符，已重置為空`);
+  return [];
+}
+function flushStorageWarnings() {
+  storageWarnings.forEach(m => logEvent('warn', m));
+  storageWarnings.length = 0;
+}
+// 只留已知時段、名冊內人名、字串差勤；未知時段（已刪除的研習1700／1800
+// 也在內）與名冊外人名（已退學）一律丟棄，避免殘留名字讓時段紅點誤亮
+// 或算進統計。傳入非物件時回傳全空的預設結構，不拋錯。
+function sanitizeSlotStates(raw) {
+  const out = {};
+  SLOTS.forEach(s => { out[s] = {}; });
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  Object.entries(raw).forEach(([slot, duties]) => {
+    if (!SLOTS.includes(slot)) return;
+    if (!duties || typeof duties !== 'object' || Array.isArray(duties)) return;
+    Object.entries(duties).forEach(([name, duty]) => {
+      if (allNames.has(name) && typeof duty === 'string' && duty) out[slot][name] = duty;
+    });
+  });
+  return out;
+}
+
 /* ===== Error Log ===== */
 const MAX_LOG = 100;
-let errorLog = [];
-try { errorLog = JSON.parse(localStorage.getItem('rollcall_log') || '[]'); } catch(e) {}
+let errorLog = parseStoredArray('rollcall_log', e => e && typeof e === 'object' && typeof e.msg === 'string');
 
 function logEvent(type, msg) {
   const now = new Date();
   const time = `${now.getMonth()+1}/${now.getDate()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  if (!Array.isArray(errorLog)) errorLog = []; // 防守：損毀資料不應在中段拋錯
   errorLog.unshift({ time, type, msg });
   if (errorLog.length > MAX_LOG) errorLog = errorLog.slice(0, MAX_LOG);
   try { localStorage.setItem('rollcall_log', JSON.stringify(errorLog)); } catch(e) {}
@@ -1037,7 +1075,7 @@ function updateSlotDots() {
   SLOTS.forEach(slot => {
     const data = slot === currentSlot
       ? Object.values(dutyMap).some(d => d !== '在勤')
-      : Object.keys(slotStates[slot] || {}).length > 0;
+      : Object.keys(slotStates[slot] || {}).some(n => allNames.has(n)); // 只認名冊內人名，殘留名字不亮紅點
     const dot = document.getElementById('dot-' + slot);
     if (dot) dot.classList.toggle('show', data);
   });
@@ -1277,10 +1315,10 @@ function doReset() {
 /* ===== 儲存狀態 ===== */
 function saveState() {
   try {
-    // 存檔時也不寫回已刪除時段的舊資料
-    REMOVED_SLOTS.forEach(s => { delete slotStates[s]; });
+    // 存檔前先清掉已刪除時段與名冊外人名，只寫結構乾淨的資料
+    slotStates = sanitizeSlotStates(slotStates);
     slotStates[currentSlot] = Object.fromEntries(Object.entries(dutyMap).filter(([,d]) => d !== '在勤'));
-    const state = { date: dateInput.value, currentSlot, slotStates, view: currentView };
+    const state = { version: STATE_VERSION, date: dateInput.value, currentSlot, slotStates, view: currentView };
     localStorage.setItem('rollcall_state', JSON.stringify(state));
   } catch(e) { logEvent('error', `儲存狀態失敗：${e.message}`); }
 }
@@ -1289,13 +1327,27 @@ function loadState() {
   try {
     const raw = localStorage.getItem('rollcall_state');
     if (!raw) return;
-    const state = JSON.parse(raw);
-    if (state.date) dateInput.value = state.date;
-    if (state.slotStates) {
-      // 清掉已刪除時段（研習1700／研習1800）的舊資料，不要留紅點或殘留
-      REMOVED_SLOTS.forEach(s => { delete state.slotStates[s]; });
-      SLOTS.forEach(s => { slotStates[s] = state.slotStates[s] || {}; });
+    let state;
+    try {
+      state = JSON.parse(raw);
+    } catch (e) {
+      // 解析失敗：損毀的狀態直接捨棄，用預設狀態開頁，不卡住
+      logEvent('warn', '舊點名狀態損毀，已重置為預設狀態');
+      return;
     }
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+      logEvent('warn', '舊點名狀態格式不符，已重置為預設狀態');
+      return;
+    }
+    // 版本：沒寫 version 是升級前的舊資料，消毒後照常沿用（不清空，
+    // 下次存檔會補上版本）；有寫版本但對不上才是未來的舊版資料，捨棄。
+    if (state.version !== undefined && state.version !== STATE_VERSION) {
+      logEvent('warn', `點名狀態版本不符（${state.version}），已重置為預設狀態`);
+      return;
+    }
+    if (typeof state.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(state.date)) dateInput.value = state.date;
+    // 消毒：未知時段與名冊外人名直接丟棄（已刪除的研習1700／1800 也在內）
+    slotStates = sanitizeSlotStates(state.slotStates);
     if (state.currentSlot && REMOVED_SLOTS.includes(state.currentSlot)) {
       // 當時停在已刪除的研習時段：轉到唯一保留的研習假
       currentSlot = '研習假';
@@ -1933,12 +1985,12 @@ function copyReport() {
 
 /* ===== 歷史回報 ===== */
 const MAX_HISTORY = 30;
-let historyList = [];
-try { historyList = JSON.parse(localStorage.getItem('rollcall_history') || '[]'); } catch(e) {}
+let historyList = parseStoredArray('rollcall_history', h => h && typeof h === 'object' && typeof h.text === 'string');
 
 function saveHistory(text) {
   const now = new Date();
   const time = `${now.getMonth()+1}/${now.getDate()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  if (!Array.isArray(historyList)) historyList = []; // 防守：損毀資料不應在中段拋錯
   historyList.unshift({ time, slot: currentSlot, text });
   if (historyList.length > MAX_HISTORY) historyList = historyList.slice(0, MAX_HISTORY);
   try { localStorage.setItem('rollcall_history', JSON.stringify(historyList)); } catch(e) { logEvent('error', `歷史儲存失敗：${e.message}`); }
@@ -2060,9 +2112,9 @@ function filterDuty(q) {
     }
   });
 }
-let recentDuties = [];
-try { recentDuties = JSON.parse(localStorage.getItem('rollcall_recent') || '[]'); } catch(e) {}
+let recentDuties = parseStoredArray('rollcall_recent', d => typeof d === 'string');
 function addRecent(duty) {
+  if (!Array.isArray(recentDuties)) recentDuties = []; // 防守：損毀資料不應在中段拋錯
   recentDuties = recentDuties.filter(d => d !== duty);
   recentDuties.unshift(duty);
   if (recentDuties.length > 6) recentDuties = recentDuties.slice(0, 6);
@@ -2096,7 +2148,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10f';
+const APP_VERSION = '2026.12.10g';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
@@ -2131,6 +2183,7 @@ syncHeaderHeight();
 buildSlotTabs();
 buildRoster();
 loadState();
+flushStorageWarnings(); // 載入時重置過損毀資料的話，在這裡記一筆
 checkRosterConsistency();
 updateSummary();
 updateStats();
