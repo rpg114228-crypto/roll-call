@@ -103,6 +103,11 @@ body { font-family: 'Microsoft JhengHei', sans-serif; background: #f0f2f5; color
 .member-btn:hover { border-color: #aaa; }
 .member-btn.dimmed { opacity: 0.2; }
 .member-btn.highlighted { box-shadow: 0 0 0 3px #f39c12; }
+/* 第 14 步：搜尋真正過濾清單——不命中者隱藏，連同空的班／組與空卡一起藏起來 */
+.member-btn.search-hidden { display: none; }
+.class-group.search-hidden { display: none; }
+.squad-card.search-hidden { display: none; }
+#searchNoResult { display: none; padding: 16px; text-align: center; color: #888; font-size: 0.9em; }
 .member-btn.departed { opacity: 0.35; cursor: not-allowed; background: #bdc3c7 !important; color: #666 !important; border-color: #aaa !important; text-decoration: line-through; }
 
 .member-btn.duty-公假  { background: #3498db; color: white; border-color: #2980b9; }
@@ -609,6 +614,7 @@ body.dark .output-box { border-color: #444; }
   </div>
   <div class="squads" id="squadsContainer"></div>
   <div class="squads" id="vacationContainer" style="display:none"></div>
+  <div id="searchNoResult"></div>
 </div>
 
 <!-- 文字輸入模式 -->
@@ -1259,30 +1265,60 @@ function applyDuty(name, duty) {
   dutyMap[name] = duty;
   const btn = document.getElementById('btn-' + name);
   if (btn) {
-    // 搜尋 highlight／dimmed 是搜尋狀態，不是差勤狀態：改差勤、復原時不要把它洗掉
+    // 搜尋 highlight／dimmed／search-hidden 是搜尋狀態，不是差勤狀態：改差勤、復原時不要把它洗掉
+    // （全班／全組套用時，被搜尋藏起來的成員也不能因此冒出來）
     const keep = (btn.classList.contains('highlighted') ? ' highlighted' : '')
-               + (btn.classList.contains('dimmed') ? ' dimmed' : '');
+               + (btn.classList.contains('dimmed') ? ' dimmed' : '')
+               + (btn.classList.contains('search-hidden') ? ' search-hidden' : '');
     btn.className = 'member-btn' + (duty !== '在勤' ? ' duty-' + duty : '') + keep;
   }
 }
 
 /* ===== 搜尋 ===== */
 // scroll：直接打字搜尋時捲到第一個命中；切時段／清除／載入時重算 highlight 不捲動，避免畫面亂跳
+// 第 14 步：搜尋真正過濾清單——不命中者加上 search-hidden 藏起來（不是只變暗），
+// 全部被藏掉的班／組與卡片也一起藏；清空搜尋時全部恢復。組別檢視共用同一套按鈕，
+// 所以建置班／組別兩種檢視都吃這裡的過濾，不用另寫一條路。
 function doSearch(q, scroll = true) {
   q = q.trim();
+  // 搜尋字串以 doSearch 為唯一來源：把 q 寫回輸入框，避免切時段時
+  // loadSlotIntoDutyMap 依輸入框重算、卻讀到舊字串而把過濾洗掉
+  const searchInput = document.getElementById('searchInput');
+  if (searchInput && searchInput.value !== q) searchInput.value = q;
+  let matches = 0;
   document.querySelectorAll('.member-btn').forEach(btn => {
     if (btn.classList.contains('departed')) return; // 不干擾 departed 樣式
-    if (!isMemberInSlot(btn.dataset.name)) { btn.classList.remove('highlighted'); return; } // 當時段不在隊（大隊部／外派）：搜尋不命中
+    if (!isMemberInSlot(btn.dataset.name)) { // 當時段不在隊（大隊部／外派）：搜尋不命中，也不列入結果
+      btn.classList.remove('highlighted');
+      btn.classList.toggle('search-hidden', !!q);
+      return;
+    }
     if (!q) {
-      btn.classList.remove('dimmed', 'highlighted');
+      btn.classList.remove('dimmed', 'highlighted', 'search-hidden');
     } else if (btn.textContent.includes(q)) {
-      btn.classList.remove('dimmed');
+      btn.classList.remove('dimmed', 'search-hidden');
       btn.classList.add('highlighted');
+      matches++;
     } else {
-      btn.classList.add('dimmed');
+      btn.classList.add('dimmed', 'search-hidden');
       btn.classList.remove('highlighted');
     }
   });
+  // 班／組內的人全被藏掉就藏整組，卡片內各組全藏就藏整張卡；清空搜尋時全部恢復
+  document.querySelectorAll('.class-group').forEach(g => {
+    const btns = g.querySelectorAll('.member-btn');
+    g.classList.toggle('search-hidden', btns.length > 0 && [...btns].every(b => b.classList.contains('search-hidden')));
+  });
+  document.querySelectorAll('.squad-card').forEach(card => {
+    const groups = card.querySelectorAll('.class-group');
+    card.classList.toggle('search-hidden', groups.length > 0 && [...groups].every(g => g.classList.contains('search-hidden')));
+  });
+  // 沒有任何命中時顯示提示（用 textContent，搜尋字串不走 innerHTML）
+  const noResult = document.getElementById('searchNoResult');
+  if (noResult) {
+    noResult.style.display = (q && matches === 0) ? '' : 'none';
+    if (q && matches === 0) noResult.textContent = `找不到「${q}」`;
+  }
   if (q && scroll) {
     const first = document.querySelector('.member-btn.highlighted');
     if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2247,7 +2283,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10m';
+const APP_VERSION = '2026.12.10n';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
