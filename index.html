@@ -2285,21 +2285,36 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10o';
+const APP_VERSION = '2026.12.10p';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
 }
+const UPDATE_CHECK_MS = 60 * 60 * 1000; // 每小時檢查一次新版（頁面開著不關也會檢查）
+function showUpdateToast() {
+  const t = document.getElementById('updateToast');
+  if (t) t.classList.add('show');
+}
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('sw.js').then(reg => {
-    reg.addEventListener('updatefound', () => {
-      const nw = reg.installing;
-      if (nw) nw.addEventListener('statechange', () => {
-        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-          document.getElementById('updateToast').classList.add('show');
-        }
+    // 監聽一個 worker：已是 installed 且有舊 controller 在管 → 直接顯示提示；
+    // 還在安裝中 → 等它變 installed 再顯示
+    const watchWorker = (nw) => {
+      if (!nw) return;
+      if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdateToast();
+      nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdateToast();
       });
+    };
+    // 註冊當下可能已有等候中的新版（updatefound 在監聽裝上前就發生）：不要漏掉
+    watchWorker(reg.waiting || reg.installing);
+    reg.addEventListener('updatefound', () => watchWorker(reg.installing));
+    // 定期檢查更新 + 回到前景時檢查：頁面開著不關、不重整也會收到新版提示
+    const checkUpdate = () => reg.update().catch(() => {});
+    setInterval(checkUpdate, UPDATE_CHECK_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkUpdate();
     });
   }).catch(() => {});
 }
