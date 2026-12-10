@@ -987,6 +987,14 @@ function sanitizeSlotStates(raw) {
   return out;
 }
 
+/* ===== HTML 轉義（第 11 步 M7）===== */
+// 貼上來的文字（人名、差勤、整行原始文字、log 訊息）一律先轉義再放進 innerHTML，
+// 否則夾帶 <img onerror> 等標籤的假回報一貼上就會在自己的頁面執行程式碼。
+// 只轉義插進去的使用者文字；程式自己產生的固定標籤結構不動。
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 /* ===== Error Log ===== */
 const MAX_LOG = 100;
 let errorLog = parseStoredArray('rollcall_log', e => e && typeof e === 'object' && typeof e.msg === 'string');
@@ -1006,7 +1014,7 @@ function renderLog() {
   if (!el) return;
   el.innerHTML = errorLog.length === 0
     ? '<div class="log-empty">無記錄</div>'
-    : errorLog.map(e => `<div class="log-entry type-${e.type}"><span class="log-time">${e.time}</span><span class="log-msg">[${e.type.toUpperCase()}] ${e.msg}</span></div>`).join('');
+    : errorLog.map(e => `<div class="log-entry type-${escHtml(e.type)}"><span class="log-time">${escHtml(e.time)}</span><span class="log-msg">[${escHtml(String(e.type).toUpperCase())}] ${escHtml(e.msg)}</span></div>`).join('');
 }
 function toggleLog() { const p = document.getElementById('logPanel'); p.classList.toggle('show'); if (p.classList.contains('show')) renderLog(); }
 function clearLog() { errorLog = []; localStorage.removeItem('rollcall_log'); document.getElementById('logBtn').classList.remove('has-error'); renderLog(); }
@@ -1651,7 +1659,7 @@ function parseText() {
         logEvent('warn', `解析：認不出差勤類別「${line}」${who}，請手動指定`);
         const item = document.createElement('div');
         item.className = 'parse-item unknown';
-        item.innerHTML = `⚠ 認不出差勤：${line} → 請手動點選`;
+        item.innerHTML = `⚠ 認不出差勤：${escHtml(line)} → 請手動點選`;
         resultDiv.appendChild(item);
         lastMatchedDuty = null;
         return;
@@ -1663,7 +1671,7 @@ function parseText() {
           continued.forEach(n => applyDuty(n, lastMatchedDuty));
           const item = document.createElement('div');
           item.className = 'parse-item';
-          item.innerHTML = `<span>${lastMatchedDuty}</span>（續行）：${continued.join('、')}（${continued.length} 員）`;
+          item.innerHTML = `<span>${escHtml(lastMatchedDuty)}</span>（續行）：${escHtml(continued.join('、'))}（${continued.length} 員）`;
           resultDiv.appendChild(item);
         }
       }
@@ -1745,7 +1753,7 @@ function parseText() {
       if (actualApplied.length > 0) {
         const item = document.createElement('div');
         item.className = 'parse-item';
-        item.innerHTML = `<span>${matchedDuty}</span>（${groupUsedName}）：${actualApplied.join('、')}（${actualApplied.length} 員）`;
+        item.innerHTML = `<span>${escHtml(matchedDuty)}</span>（${escHtml(groupUsedName)}）：${escHtml(actualApplied.join('、'))}（${actualApplied.length} 員）`;
         resultDiv.appendChild(item);
       }
     } else {
@@ -1765,7 +1773,7 @@ function parseText() {
     if (matched.length > 0 && !groupApplied) {
       const item = document.createElement('div');
       item.className = 'parse-item';
-      item.innerHTML = `<span>${matchedDuty}</span>：${matched.join('、')}（${matched.length} 員）`;
+      item.innerHTML = `<span>${escHtml(matchedDuty)}</span>：${escHtml(matched.join('、'))}（${matched.length} 員）`;
       resultDiv.appendChild(item);
     }
 
@@ -1822,7 +1830,7 @@ function parseText() {
     if (unknown.length > 0) {
       const item = document.createElement('div');
       item.className = 'parse-item unknown';
-      item.innerHTML = `⚠ 找不到：${unknown.join('、')}`;
+      item.innerHTML = `⚠ 找不到：${escHtml(unknown.join('、'))}`;
       resultDiv.appendChild(item);
     }
     if (fuzzyFixed.length > 0) {
@@ -2061,8 +2069,8 @@ function renderHistory() {
   if (historyList.length === 0) { el.innerHTML = '<div class="history-empty">尚無歷史回報</div>'; return; }
   el.innerHTML = historyList.map((h, i) => `
     <div class="history-entry">
-      <div class="h-meta">${h.time}・${h.slot}</div>
-      <div class="h-text">${h.text}</div>
+      <div class="h-meta">${escHtml(h.time)}・${escHtml(h.slot)}</div>
+      <div class="h-text">${escHtml(h.text)}</div>
       <button class="h-copy" onclick="copyHistoryEntry(event, ${i})">複製</button>
     </div>`).join('');
 }
@@ -2211,7 +2219,7 @@ function checkRosterConsistency() {
 }
 
 /* ===== PWA：版本 + Service Worker ===== */
-const APP_VERSION = '2026.12.10j';
+const APP_VERSION = '2026.12.10k';
 function renderFooter() {
   const el = document.getElementById('appFooter');
   if (el) el.textContent = `一中隊點名助手 · v${APP_VERSION}`;
